@@ -24,6 +24,23 @@ export type ExportDataset = {
   rows: Record<string, unknown>[];
 };
 
+// Fixed format contracts: column names must not depend on whether rows exist.
+export const exportColumns: Record<Exclude<ExportType, "attendance">, string[]> = {
+  training_plans: ["Datum", "Uhrzeit", "Titel", "Bereich", "Trainingsart", "Dauer", "Fokus", "Beschreibung", "Status", "Sportler", "Gruppe"],
+  training_journal: ["Datum", "Typ", "Dauer", "RPE", "Fokus", "Notiz", "Sportler"],
+  training_analysis: ["Datum", "Typ", "Dauer", "RPE", "Fokus", "Notiz", "Sportler"],
+  athletes: ["Name", "Vorname", "Nachname", "EMail", "Verein", "Bootsklassen", "Altersklasse", "Status"],
+  club_members: ["Name", "Vorname", "Nachname", "EMail", "Verein", "Bootsklassen", "Altersklasse", "Status"],
+  groups: ["Gruppe", "Beschreibung", "Altersklasse", "Fokus", "Sportler", "Status"],
+  competitions: ["Datum", "Wettkampf", "Ort", "Gewässer", "Ebene", "Bootsklasse", "Fahrzeit", "Strafsekunden", "Gesamtzeit", "Platz", "Notiz"],
+  competition_results: ["Datum", "Wettkampf", "Ort", "Gewässer", "Ebene", "Bootsklasse", "Fahrzeit", "Strafsekunden", "Gesamtzeit", "Platz", "Notiz"],
+  start_lists: ["Datum", "Wettkampf", "Ort", "Gewässer", "Ebene", "Bootsklasse", "Fahrzeit", "Strafsekunden", "Gesamtzeit", "Platz", "Notiz"],
+  materials: ["Typ", "Name", "Status", "Bewertung", "Gewicht", "Länge", "Notiz"],
+  goals: ["Titel", "Kategorie", "Status", "Aktuell", "Zielwert", "Einheit", "Fällig"],
+  records: ["Bootsklasse", "Strecke", "Ort", "Bestzeit", "Datum"],
+  academy_progress: ["Nutzer", "Lektion", "Status", "Fortschritt", "Gestartet", "Abgeschlossen"],
+};
+
 export function buildExportDataset(exportType: ExportType, data: PaddleMotionData, user: User): ExportDataset {
   const prefix = exportTypeLabels[exportType].replace(/\s+/g, "-").toLowerCase();
   const fileName = `paddlio-${prefix}-${todayDateKey()}`;
@@ -174,15 +191,17 @@ export function buildExportDataset(exportType: ExportType, data: PaddleMotionDat
 }
 
 export async function downloadExport(exportType: ExportType, format: Extract<ImportFileFormat, "csv" | "xlsx">, data: PaddleMotionData, user: User): Promise<number> {
+  if (exportType === "attendance") throw new Error("Dieser Exportbereich wird noch nicht unterstützt.");
   const dataset = buildExportDataset(exportType, data, user);
+  const columns = exportColumns[exportType];
   if (format === "csv") {
-    const csv = rowsToCsv(dataset.rows);
+    const csv = rowsToCsv(dataset.rows, columns);
     downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${dataset.fileName}.csv`);
     return dataset.rows.length;
   }
 
   const XLSX = await import("@e965/xlsx");
-  const sheet = XLSX.utils.json_to_sheet(dataset.rows.map(sanitizeRowForSpreadsheet));
+  const sheet = XLSX.utils.json_to_sheet(dataset.rows.map(sanitizeRowForSpreadsheet), { header: [...columns] });
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "Paddlio Export");
   const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
@@ -190,8 +209,7 @@ export async function downloadExport(exportType: ExportType, format: Extract<Imp
   return dataset.rows.length;
 }
 
-function rowsToCsv(rows: Record<string, unknown>[]): string {
-  const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+export function rowsToCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const lines = [
     columns.map(escapeCsv).join(";"),
     ...rows.map((row) => columns.map((column) => escapeCsv(protectSpreadsheetValue(row[column]))).join(";")),

@@ -2,11 +2,11 @@ import { AuthCaptcha } from "../components/AuthCaptcha";
 import { CAPTCHA_MESSAGE, captchaRequired } from "../auth/captcha";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { APP_SLOGAN } from "../brand";
-import { cacheCloudClubs, loadClubs, type LoginInput, type RegisterInput } from "../data/storage";
+import { type LoginInput, type RegisterInput } from "../data/storage";
 import type { CloudAuthResult } from "../auth/AuthProvider";
 import { isUserVisibleLoginMessage } from "../auth/authMessages";
-import { getActiveRegistrationClubs, resolveRegistrationClubSelection, toRegistrationClub } from "../auth/registrationClubs";
-import { listCloudClubs } from "../services/clubService";
+import { resolveRegistrationClubSelection } from "../auth/registrationClubs";
+import { listRegistrationClubs, type RegistrationClub } from "../services/registrationClubService";
 import { PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS_TEXT } from "../domain/passwordPolicy";
 
 type AuthMode = "login" | "register";
@@ -21,7 +21,8 @@ type AuthViewProps = {
 
 export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirmation, cloudMessage }: AuthViewProps) {
   const [mode, setMode] = useState<AuthMode>("login");
-  const [clubs, setClubs] = useState(() => getActiveRegistrationClubs(loadClubs()));
+  const [clubs, setClubs] = useState<RegistrationClub[]>([]);
+  const [clubListStatus, setClubListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [suggestClub, setSuggestClub] = useState(false);
   const [message, setMessage] = useState("");
   const [messageOk, setMessageOk] = useState(false);
@@ -50,22 +51,26 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
   };
 
   useEffect(() => {
+    if (mode !== "register") return;
     let isMounted = true;
-    void listCloudClubs()
-      .then((cloudClubs) => {
-        const nextClubs = getActiveRegistrationClubs(cloudClubs.map(toRegistrationClub));
-        if (nextClubs.length === 0 || !isMounted) return;
-        cacheCloudClubs(nextClubs);
+    setClubs([]);
+    setClubListStatus("loading");
+    void listRegistrationClubs()
+      .then((nextClubs) => {
+        if (!isMounted) return;
         setClubs(nextClubs);
+        setClubListStatus("ready");
       })
-      .catch((error) => {
-        console.info("Vereinsliste konnte nicht aus der Cloud geladen werden. Lokaler Cache wird genutzt.", error);
+      .catch(() => {
+        if (!isMounted) return;
+        setClubs([]);
+        setClubListStatus("error");
       });
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [mode]);
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -88,6 +93,11 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
       suggestClub ? "" : String(formData.get("clubId") ?? ""),
       String(formData.get("club") ?? ""),
     );
+    if (!suggestClub && (clubListStatus !== "ready" || !selectedClub.isCanonicalCloudClub)) {
+      setMessage("Bitte wähle einen Verein aus der aktuell geladenen Liste oder schlage einen Verein vor.");
+      setMessageOk(false);
+      return;
+    }
     const result = await submitAuth((token) => onRegister({
       firstName: String(formData.get("firstName") ?? ""),
       lastName: String(formData.get("lastName") ?? ""),
@@ -138,6 +148,8 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
   };
 
   const switchMode = (nextMode: AuthMode) => {
+    setClubs([]);
+    setClubListStatus("loading");
     receiveToken("");
     setCaptchaAttempt((value) => value + 1);
     setMode(nextMode);
@@ -246,7 +258,10 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
             ) : (
               <label>
                 Verein
-                <select name="clubId" required>
+                {clubListStatus === "loading" ? <span role="status">Vereine werden geladen.</span> : null}
+                {clubListStatus === "error" ? <span role="alert">Die Vereinsliste konnte nicht geladen werden. Bitte versuche es später erneut oder schlage einen Verein vor.</span> : null}
+                {clubListStatus === "ready" && clubs.length === 0 ? <span role="status">Keine Vereine verfügbar. Du kannst einen Verein vorschlagen.</span> : null}
+                <select name="clubId" required disabled={clubListStatus !== "ready" || clubs.length === 0}>
                   <option value="">Bitte wählen</option>
                   {clubs.map((club) => (
                     <option key={club.clubId} value={club.clubId}>

@@ -57,7 +57,7 @@ describe("registration clubs", () => {
     });
   });
 
-  it("keeps a safe name fallback when a cached local club id is selected", () => {
+  it("rejects a cached noncanonical local club id", () => {
     const selection = resolveRegistrationClubSelection(
       [
         {
@@ -73,8 +73,21 @@ describe("registration clubs", () => {
       "club-local-mkc",
     );
 
-    expect(selection.clubId).toBe("club-local-mkc");
-    expect(selection.club).toBe("MKC Monheim");
+    expect(selection.clubId).toBe("");
+    expect(selection.club).toBe("");
     expect(selection.isCanonicalCloudClub).toBe(false);
+  });
+  it("rejects an unknown UUID even with a supplied name", () => {
+    expect(resolveRegistrationClubSelection([], "11111111-1111-4111-8111-111111111111", "Old club"))
+      .toEqual({ clubId: "", club: "", isCanonicalCloudClub: false });
+  });
+  it("keeps suggestions separate from verified club selection", () => {
+    expect(resolveRegistrationClubSelection([], "", "New club"))
+      .toEqual({ clubId: "", club: "New club", isCanonicalCloudClub: false });
+  });
+  it("rejects an inactive club even if its UUID matches", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(resolveRegistrationClubSelection([{ clubId: id, name: "Inactive", status: "inactive" }], id))
+      .toEqual({ clubId: "", club: "", isCanonicalCloudClub: false });
   });
 });

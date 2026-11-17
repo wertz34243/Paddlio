@@ -25,14 +25,14 @@ export const getActiveRegistrationClubs = (clubs: Club[]): Club[] =>
     .filter((club) => club.status === "active")
     .sort((left, right) => left.name.localeCompare(right.name, "de-DE"));
 
-export const resolveRegistrationClubSelection = (
-  clubs: Club[],
+export const resolveRegistrationClubSelection = <T extends Pick<Club, "clubId" | "name" | "status">>(
+  clubs: T[],
   clubId: string,
   fallbackName = "",
 ): { clubId: string; club: string; isCanonicalCloudClub: boolean } => {
-  const selectedClub = clubs.find((club) => club.clubId === clubId);
-  const selectedClubId = selectedClub?.clubId ?? clubId.trim();
-  const selectedClubName = selectedClub?.name.trim() || fallbackName.trim();
+  const selectedClub = clubs.find((club) => club.clubId === clubId && club.status === "active" && isUuid(club.clubId));
+  const selectedClubId = selectedClub?.clubId ?? "";
+  const selectedClubName = selectedClub?.name.trim() || (clubId.trim() ? "" : fallbackName.trim());
 
   return {
     clubId: selectedClubId,
