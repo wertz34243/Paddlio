@@ -120,6 +120,7 @@ export const subscribeToUserTrainings = (
     [
       { table: "profiles", filter: `id=eq.${userId}` },
       { table: "training_plan_items", filter: `owner_id=eq.${userId}` },
+      { table: "training_plan_items", filter: `coach_id=eq.${userId}` },
       { table: "training_plan_items", filter: `assigned_athlete_id=eq.${userId}` },
       { table: "training_feedback", filter: `athlete_id=eq.${userId}` },
       { table: "training_journal_entries", filter: `athlete_id=eq.${userId}` },

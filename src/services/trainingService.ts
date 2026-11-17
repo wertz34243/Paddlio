@@ -1,3 +1,5 @@
+import { enqueueOfflineChange } from "./offlineQueueService";
+import { writeTrainingConditionally, TrainingConflictError } from "./trainingConflictService";
 import { getSupabaseClient } from "../lib/supabase";
 import type { PlanEntry, TrainingFeedback } from "../domain/types";
 import { enqueueSyncChange } from "./syncService";
@@ -75,6 +77,7 @@ const buildTrainingPlanNotes = (entry: PlanEntry): string => {
 
 export const toCloudTraining = (entry: PlanEntry) => ({
   id: toCloudUuid(entry.id),
+  _base_updated_at: entry.cloudUpdatedAt,
   owner_id: toCloudUuidOrNull(entry.ownerUserId),
   club_id: toCloudUuidOrNull(entry.clubId),
   coach_id: toCloudUuidOrNull(entry.createdByUserId),
@@ -111,6 +114,7 @@ export const fromCloudTraining = (row: any, athleteId: string): PlanEntry => {
 
   return {
     id: row.id,
+    cloudUpdatedAt: row.updated_at,
     ownerUserId: row.owner_id,
     athleteId,
     clubId: row.club_id ?? "",
@@ -169,37 +173,17 @@ export const upsertCloudTraining = async (entry: PlanEntry): Promise<void> => {
     enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
     return;
   }
-  let cloudPayload = payload;
-  const omittedColumns = new Set<string>();
-
-  for (let attempt = 0; attempt <= optionalTrainingPlanColumns.length; attempt += 1) {
-    cloudPayload = normalizeTrainingPlanQueuePayload(cloudPayload);
-    if (import.meta.env.DEV) {
-      console.debug("[Paddlio Sync] training_plan_items write", {
-        id: cloudPayload.id,
-        appStatus: entry.status,
-        cloudStatus: cloudPayload.status,
-        path: "training-service:upsert",
-      });
+  try {
+    const saved = await writeTrainingConditionally(payload);
+    entry.cloudUpdatedAt = String(saved.updated_at);
+  } catch (error) {
+    if (error instanceof TrainingConflictError) {
+      enqueueOfflineChange({ table: "training_plan_items", operation: "upsert", payload, lastErrorCode: error.code, lastError: error.message, conflictServer: error.server });
+    } else if (classifySyncWriteError(error) === "retryable") {
+      enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
     }
-    const { error } = await (client.from("training_plan_items") as any).upsert(cloudPayload, { onConflict: "id" });
-    if (!error) return;
-
-    const missingOptionalColumn = optionalTrainingPlanColumns.find(
-      (columnName) => !omittedColumns.has(columnName) && isMissingColumnError(error, columnName),
-    );
-    if (!missingOptionalColumn) {
-      if (classifySyncWriteError(error) === "retryable") {
-        enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload: cloudPayload });
-      }
-      throw error;
-    }
-
-    omittedColumns.add(missingOptionalColumn);
-    cloudPayload = omitColumn(cloudPayload, missingOptionalColumn);
+    throw error;
   }
-
-  enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload: cloudPayload });
 };
 
 export const deleteCloudTraining = async (id: string, deletedAt = new Date().toISOString()): Promise<void> => {

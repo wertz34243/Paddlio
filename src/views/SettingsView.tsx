@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { getInitials } from "../domain/profile";
 import type { AppLanguage, MeasurementUnit, User, UserProfile } from "../domain/types";
 import type { ProfileSyncDiagnostics } from "../auth/AuthProvider";
-import { discardOfflineQueueItem, getOfflineQueueDiagnostics } from "../services/offlineQueueService";
+import { discardOfflineQueueItem, getOfflineQueueDiagnostics, getTrainingConflicts, resolveTrainingConflict } from "../services/offlineQueueService";
 import { validateProfileImage } from "../domain/profileImage";
 import { ACCOUNT_DELETION_CONFIRMATION, deleteOwnAccount, downloadPersonalDataExport } from "../services/accountPrivacyService";
 import type { CloudWriteResult } from "../services/cloudWriteService";
@@ -273,6 +273,19 @@ export function SettingsView({ user, syncStatus, onSave, onLogout }: SettingsVie
 
 function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsViewProps["syncStatus"]> }) {
   const [diagnosticRevision, setDiagnosticRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setDiagnosticRevision(value => value + 1);
+    window.addEventListener("paddlio-sync-queue-changed", refresh);
+    return () => window.removeEventListener("paddlio-sync-queue-changed", refresh);
+  }, []);
+  const conflicts = getTrainingConflicts();
+  const [conflictMessage, setConflictMessage] = useState("");
+  const decideConflict = async (id: string, choice: "server" | "local") => {
+    if (!window.confirm(choice === "server" ? "Lokalen Entwurf verwerfen und Serverstand behalten?" : "Den angezeigten Serverstand bewusst durch deinen Entwurf ersetzen?")) return;
+    try { await resolveTrainingConflict(id, choice); setConflictMessage("Entscheidung gespeichert."); }
+    catch { setConflictMessage("Der Serverstand hat sich geändert oder ist nicht erreichbar. Dein Entwurf bleibt erhalten. Bitte erneut vergleichen."); }
+    setDiagnosticRevision(value => value + 1);
+  };
   const diagnostics = syncStatus.showDiagnostics ? getOfflineQueueDiagnostics() : [];
   void diagnosticRevision;
   const formatMatch = (value: boolean | null | undefined) => value === true ? "true" : value === false ? "false" : "null";
@@ -321,6 +334,22 @@ function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsVie
       {syncStatus.message && syncStatus.status !== "connected" ? (
         <p className="settings-sync-detail">{syncStatus.message}</p>
       ) : null}
+      {conflicts.length > 0 ? <section aria-label="Trainingskonflikte">
+        <h3>Training: Änderungen vergleichen</h3>
+        <p>Dein Entwurf wurde nicht überschrieben. Entscheide, welcher Stand gespeichert bleiben soll.</p>
+        {conflicts.map(item => <div key={item.id}>
+          <strong>{String(item.payload.title ?? "Training")}</strong>
+          <p>Dein Entwurf: {String(item.payload.duration_minutes ?? "–")} Minuten · Server: {String(item.conflictServer?.duration_minutes ?? "nicht verfügbar")} Minuten</p>
+          <details><summary>Weitere Änderungen vergleichen</summary>
+            <table><thead><tr><th>Angabe</th><th>Dein Entwurf</th><th>Server</th></tr></thead><tbody>
+              {[["title", "Titel"], ["date", "Datum"], ["start_time", "Start"], ["goal", "Fokus"], ["notes", "Notizen"]].map(([key, label]) => <tr key={key}><td>{label}</td><td>{String(item.payload[key] ?? "–")}</td><td>{String(item.conflictServer?.[key] ?? "–")}</td></tr>)}
+            </tbody></table>
+          </details>
+          <button type="button" onClick={() => void decideConflict(item.id, "server")}>Serverstand behalten</button>
+          <button type="button" disabled={!item.conflictServer?.updated_at} onClick={() => void decideConflict(item.id, "local")}>Meinen Entwurf übernehmen</button>
+        </div>)}
+        {conflictMessage ? <p role="status">{conflictMessage}</p> : null}
+      </section> : null}
       {diagnostics.length > 0 ? (
         <details className="settings-sync-diagnostics">
           <summary>Technische Sync-Diagnose</summary>

@@ -1918,6 +1918,7 @@ const normalizePlanEntries = (entries: LegacyPlanEntry[], athleteId: string, use
 
     return {
       id: entry.id ?? `plan-migrated-${index}`,
+      cloudUpdatedAt: entry.cloudUpdatedAt,
       ownerUserId: entry.ownerUserId ?? userId,
       athleteId: entry.athleteId ?? athleteId,
       clubId: entry.clubId ?? "",
@@ -2150,7 +2151,7 @@ const bindDataToUser = (data: PaddleMotionData, authUser: AuthUser): PaddleMotio
     ...normalized,
     competitions: normalized.competitions.map((competition) => ({
       ...competition,
-      athleteId: athlete.id,
+      athleteId: competition.athleteId || authUser.userId,
     })),
     training: normalized.training.map((session) => ({
       ...session,

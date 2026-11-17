@@ -1137,6 +1137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     window.addEventListener("online", handleOnline);
+    window.addEventListener("paddlio-training-conflict-resolved", handleOnline);
     window.addEventListener("offline", handleOffline);
     window.addEventListener("paddlio-sync-queue-changed", handleQueueChange);
     const handleVisibilityChange = () => {
@@ -1153,6 +1154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("paddlio-training-conflict-resolved", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("paddlio-sync-queue-changed", handleQueueChange);
       document.removeEventListener("visibilitychange", handleVisibilityChange);

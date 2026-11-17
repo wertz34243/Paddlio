@@ -467,6 +467,7 @@ export type MaterialItem = {
 
 export type PlanEntry = {
   id: string;
+  cloudUpdatedAt?: string;
   ownerUserId: string;
   athleteId: string;
   clubId: string;

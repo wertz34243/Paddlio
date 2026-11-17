@@ -1,0 +1,35 @@
+import {beforeEach,expect,it,vi} from 'vitest';
+import {syncDataSnapshotToCloud} from './migrationService';
+import {upsertCloudFeedback} from './trainingService';
+import type {PaddleMotionData,TrainingFeedback} from '../domain/types';
+import type {CloudProfile} from './profileService';
+import {upsertCloudJournalEntry} from './journalService';
+import {upsertCloudCompetition} from './competitionService';
+vi.mock('./journalService',()=>({upsertCloudJournalEntry:vi.fn().mockResolvedValue(undefined)}));
+vi.mock('./competitionService',()=>({upsertCloudCompetition:vi.fn().mockResolvedValue(undefined)}));
+vi.mock('./resultsReadinessService',()=>({calculatePersonalBests:vi.fn().mockReturnValue([])}));
+beforeEach(()=>vi.clearAllMocks());
+vi.mock('./trainingService',async importOriginal=>({...await importOriginal<typeof import('./trainingService')>(),upsertCloudFeedback:vi.fn().mockResolvedValue(undefined)}));
+it('keeps readable recipient feedback but writes only the signed-in authors feedback',async()=>{
+ const coach='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',athlete='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const received={id:'11111111-1111-4111-8111-111111111111',athleteUserId:athlete,coachUserId:coach,authorUserId:athlete,feedbackType:'athlete'} as TrainingFeedback;
+ const own={...received,id:'22222222-2222-4222-8222-222222222222',authorUserId:coach,feedbackType:'trainer'} as TrainingFeedback;
+ const feedback=[received,own];const data=new Proxy({trainingFeedback:feedback},{get:(obj,key)=>key==='trainingFeedback'?obj.trainingFeedback:[]}) as unknown as PaddleMotionData;
+ expect(await syncDataSnapshotToCloud(data,{id:coach} as CloudProfile)).toBe(1);
+ expect(upsertCloudFeedback).toHaveBeenCalledExactlyOnceWith(own);
+ expect(data.trainingFeedback).toEqual([received,own]);
+});
+it('never reassigns shared journal entries or competition results to the syncing user',async()=>{
+ const actor='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const ownJournal={id:'own-journal',athleteId:actor};
+ const foreignJournal={id:'shared-journal',athleteId:other};
+ const ownCompetition={id:'own-result',athleteId:actor,createdBy:actor};
+ const foreignCompetition={id:'shared-result',athleteId:other,createdBy:other};
+ const fields={journal:[ownJournal,foreignJournal,{id:'unowned-journal'}],competitions:[ownCompetition,foreignCompetition,{id:'unowned-result'}]};
+ const data=new Proxy(fields,{get:(obj,key)=>obj[key as keyof typeof fields]??[]}) as unknown as PaddleMotionData;
+ expect(await syncDataSnapshotToCloud(data,{id:actor} as CloudProfile)).toBe(2);
+ expect(upsertCloudJournalEntry).toHaveBeenCalledExactlyOnceWith(ownJournal);
+ expect(upsertCloudCompetition).toHaveBeenCalledExactlyOnceWith({...ownCompetition,clubId:''},undefined);
+ expect(foreignJournal.athleteId).toBe(other);
+ expect(foreignCompetition.athleteId).toBe(other);
+});

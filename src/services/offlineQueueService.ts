@@ -1,3 +1,4 @@
+import { writeTrainingConditionally, TrainingConflictError } from "./trainingConflictService";
 import { getSupabaseClient } from "../lib/supabase";
 import { sanitizeCloudPayload } from "./cloudIds";
 import { getSyncEntityConfig, toSoftDeletePayload, type SyncPriority } from "./syncEntityConfig";
@@ -17,6 +18,7 @@ export type OfflineQueueItem = {
   retryCount: number;
   status: OfflineQueueStatus;
   lastError?: string;
+  conflictServer?: Record<string, unknown> | null;
   lastErrorCode?: string;
   errorKind?: "retryable" | "non-retryable";
   repairVersion?: number;
@@ -102,6 +104,7 @@ const normalizeQueueItem = (item: any, scopedUserId = ""): OfflineQueueItem => {
   retryCount: needsRepair ? 0 : item.retryCount ?? item.attempts ?? 0,
   status: needsRepair ? "pending" : item.status === "failed" ? "failed" : "pending",
   lastError: needsRepair ? undefined : item.lastError,
+  conflictServer: item.conflictServer,
   lastErrorCode: needsRepair ? undefined : inferStoredErrorCode(item),
   errorKind: needsRepair ? undefined : storedErrorKind,
   repairVersion: QUEUE_REPAIR_VERSION,
@@ -155,7 +158,7 @@ export const writeOfflineQueue = (items: OfflineQueueItem[]): void => {
     window.localStorage.setItem(queueKey(activeQueueUserId), JSON.stringify(ownItems));
     window.dispatchEvent(new CustomEvent("paddlio-sync-queue-changed", { detail: { count: ownItems.length, userId: activeQueueUserId } }));
   } catch {
-    // Local queue stays best-effort if browser storage is unavailable.
+    throw new Error("Lokaler Entwurf konnte nicht dauerhaft gespeichert werden. Bitte diese Seite offen lassen und den Text sichern.");
   }
 };
 
@@ -231,8 +234,8 @@ export const enqueueOfflineChange = (
     payload,
     id: `sync-${crypto.randomUUID()}`,
     createdAt: new Date().toISOString(),
-    retryCount: 0,
-    status: "pending",
+    retryCount: item.lastErrorCode === "TRAINING_CONFLICT" ? MAX_RETRY_COUNT : 0,
+    status: item.lastErrorCode === "TRAINING_CONFLICT" ? "failed" : "pending",
     userId: itemUserId,
     repairVersion: QUEUE_REPAIR_VERSION,
   };
@@ -243,10 +246,12 @@ export const enqueueOfflineChange = (
     return;
   }
 
+  if (queue.some(queued => queued.table === item.table && queued.lastErrorCode === "TRAINING_CONFLICT" && JSON.stringify(queued.payload) === JSON.stringify(payload))) return;
+
   const nextQueue = queue.filter((queued) => {
     const queuedConfig = getSyncEntityConfig(queued.table);
     const queuedId = queued.payload[queuedConfig.primaryKey] ?? queued.payload.id;
-    return !(queued.table === item.table && queuedId === entityId);
+    return queued.lastErrorCode === "TRAINING_CONFLICT" || !(queued.table === item.table && queuedId === entityId);
   });
 
   writeOfflineQueue([...nextQueue, nextItem]);
@@ -262,6 +267,10 @@ const flushQueueItem = async (item: OfflineQueueItem): Promise<void> => {
     : item.table === "training_feedback"
       ? normalizeTrainingFeedbackQueuePayload(item.payload, item.userId).payload
       : item.payload;
+  if (item.table === "training_plan_items" && item.operation !== "delete") {
+    await writeTrainingConditionally(payload, item.operation === "upsert" || item.operation === "insert");
+    return;
+  }
   const table = client.from(item.table) as any;
 
   if (item.table === "training_plan_items" && import.meta.env.DEV) {
@@ -313,7 +322,9 @@ const flushQueueItem = async (item: OfflineQueueItem): Promise<void> => {
   if (error) throw error;
 };
 
-export const flushOfflineQueue = async (priority?: SyncPriority): Promise<number> => {
+let flushRunning = false;
+const flushQueue = async (priority?: SyncPriority): Promise<number> => {
+  const scope = activeQueueUserId;
   const client = getSupabaseClient();
   if (!client || !isOnline()) return 0;
 
@@ -324,6 +335,7 @@ export const flushOfflineQueue = async (priority?: SyncPriority): Promise<number
   let synced = 0;
 
   for (const item of selected) {
+    if (scope !== activeQueueUserId) return synced;
     if (item.retryCount >= MAX_RETRY_COUNT) {
       failed.push({ ...item, status: "failed", lastError: item.lastError ?? "Maximale Anzahl an Sync-Versuchen erreicht." });
       continue;
@@ -335,19 +347,51 @@ export const flushOfflineQueue = async (priority?: SyncPriority): Promise<number
     } catch (error) {
       const record = error && typeof error === "object" ? error as { message?: string; details?: string } : null;
       const message = error instanceof Error ? error.message : record?.message ?? record?.details ?? "Unbekannter Sync-Fehler.";
-      console.error(`[Paddlio Sync] Offline-Queue für ${item.table} konnte nicht synchronisiert werden.`, error);
-      const retryable = classifySyncWriteError(error) === "retryable";
+      console.error(`[Paddlio Sync] Offline-Queue für ${item.table} konnte nicht synchronisiert werden.`, getErrorCode(error));
+      const retryable = !(error instanceof TrainingConflictError) && classifySyncWriteError(error) === "retryable";
       failed.push({
         ...item,
         retryCount: retryable ? item.retryCount + 1 : MAX_RETRY_COUNT,
         status: "failed",
         lastError: message,
         lastErrorCode: getErrorCode(error),
+        conflictServer: error instanceof TrainingConflictError ? error.server : item.conflictServer,
         errorKind: retryable ? "retryable" : "non-retryable",
       });
     }
   }
 
-  writeOfflineQueue([...untouched, ...failed]);
+  if (scope !== activeQueueUserId) return synced;
+  const processedIds = new Set(selected.map(item => item.id));
+  const addedWhileFlushing = readOfflineQueue().filter(item => !processedIds.has(item.id) && !untouched.some(old => old.id === item.id));
+  writeOfflineQueue([...untouched, ...addedWhileFlushing, ...failed]);
   return synced;
+};
+
+export const getTrainingConflicts = () => readOfflineQueue().filter(item => item.lastErrorCode === "TRAINING_CONFLICT");
+export async function resolveTrainingConflict(id: string, choice: "server" | "local"): Promise<void> {
+  const userId = activeQueueUserId;
+  const item = getTrainingConflicts().find(row => row.id === id);
+  if (!item) return;
+  if (choice === "local") {
+    if (!item.conflictServer?.updated_at) throw new Error("Kein zugänglicher Serverstand. Entwurf bleibt gespeichert.");
+    try {
+      await writeTrainingConditionally({ ...item.payload, _base_updated_at: item.conflictServer.updated_at }, false);
+    } catch (error) {
+      if (userId === activeQueueUserId && error instanceof TrainingConflictError) {
+        writeOfflineQueue(readOfflineQueue().map(row => row.id === id ? { ...row, conflictServer: error.server } : row));
+      }
+      throw error;
+    }
+  }
+  if (userId === activeQueueUserId) {
+    writeOfflineQueue(readOfflineQueue().filter(row => row.id !== id));
+    window.dispatchEvent(new Event("paddlio-training-conflict-resolved"));
+  }
+}
+
+export const flushOfflineQueue = async (priority?: SyncPriority): Promise<number> => {
+  if (flushRunning) return 0;
+  flushRunning = true;
+  try { return await flushQueue(priority); } finally { flushRunning = false; }
 };

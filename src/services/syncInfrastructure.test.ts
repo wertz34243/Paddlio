@@ -143,9 +143,10 @@ describe("offline queue", () => {
     });
   });
 
-  it("retries a repaired failed plan item and sends only a compatible status", async () => {
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    vi.mocked(getSupabaseClient).mockReturnValue({ from: vi.fn(() => ({ upsert })) } as never);
+  it("inserts a repaired versionless plan without overwriting existing rows and sends a compatible status", async () => {
+    const insert = vi.fn(() => ({ select: vi.fn().mockResolvedValue({ data: [{ id: PLAN_ID }], error: null }) }));
+    const upsert = vi.fn();
+    vi.mocked(getSupabaseClient).mockReturnValue({ from: vi.fn(() => ({ insert, upsert })) } as never);
     window.localStorage.setItem(`paddlio_sync_queue:${USER_ID}`, JSON.stringify([{
       id: "legacy-failed", table: "training_plan_items", operation: "upsert",
       payload: { id: PLAN_ID, status: "partially_completed", title: "Altbestand" },
@@ -153,7 +154,8 @@ describe("offline queue", () => {
     }]));
 
     await expect(flushOfflineQueue()).resolves.toBe(1);
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ status: "done" }), { onConflict: "id" });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ status: "done" }));
+    expect(upsert).not.toHaveBeenCalled();
     expect(getOfflineQueueStats()).toEqual({ pending: 0, failed: 0, total: 0 });
   });
 

@@ -1,6 +1,6 @@
 import type { PaddleMotionData } from "../domain/types";
 import type { CloudProfile } from "./profileService";
-import { upsertCloudTraining, upsertCloudFeedback } from "./trainingService";
+import { upsertCloudTraining, upsertCloudFeedback, toCloudFeedback } from "./trainingService";
 import { upsertCloudJournalEntry } from "./journalService";
 import { upsertCloudTrainingTemplate } from "./trainingTemplateService";
 import { upsertCloudGoal } from "./goalService";
@@ -63,11 +63,16 @@ export const syncDataSnapshotToCloud = async (
     migrated += 1;
   }
   for (const feedback of data.trainingFeedback) {
+    // Read permission does not grant authorship: never replay a recipient's feedback.
+    const payload = toCloudFeedback(feedback);
+    if (payload.author_id !== profile.id) continue;
     await upsertCloudFeedback(feedback);
     migrated += 1;
   }
   for (const entry of data.journal) {
-    await upsertCloudJournalEntry({ ...entry, athleteId: profile.id });
+    // Shared read access is not permission to claim another athlete's journal.
+    if (entry.athleteId !== profile.id) continue;
+    await upsertCloudJournalEntry(entry);
     migrated += 1;
   }
   for (const template of data.trainingTemplates) {
@@ -79,9 +84,9 @@ export const syncDataSnapshotToCloud = async (
     migrated += 1;
   }
   for (const competition of data.competitions) {
+    if (competition.athleteId !== profile.id) continue;
     await upsertCloudCompetition({
       ...competition,
-      athleteId: profile.id,
       createdBy: competition.createdBy || profile.id,
       clubId: competition.clubId || clubId || "",
     }, clubId);
