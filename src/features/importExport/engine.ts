@@ -371,7 +371,9 @@ function applyRow(importType: ImportType, row: ImportPreviewRow, data: PaddleMot
     const competition: Competition = {
       id: stableImportUuid(`competition-result|${athleteId}|${date}|${title.toLowerCase()}|${String(value.boatClass ?? "K1").toLowerCase()}|${run}`),
       athleteId,
-      clubId: user.profile.club,
+      // The profile contains a display name, not a cloud club UUID.
+      // Persistence supplies the authenticated cloud profile's club reference.
+      clubId: "",
       name: title,
       date,
       location: "",

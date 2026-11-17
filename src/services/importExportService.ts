@@ -1,6 +1,6 @@
 import type { ExportJob, ImportProfile, ImportReport, ImportRowStatus } from "../features/importExport/types";
 import { getSupabaseClient } from "../lib/supabase";
-import { sanitizeCloudPayload } from "./cloudIds";
+import { sanitizeCloudPayload, toCloudUuid } from "./cloudIds";
 import { runCloudWrite } from "./cloudWriteService";
 
 const tableUpsert = async (tableName: string, payload: Record<string, unknown>): Promise<void> => {
@@ -119,7 +119,7 @@ export const upsertCloudImportRow = (payload: {
 }): Promise<void> =>
   tableUpsert("import_rows", {
     id: payload.id,
-    import_job_id: payload.importJobId,
+    import_job_id: toCloudUuid(payload.importJobId),
     row_number: payload.rowNumber,
     status: payload.status,
     source_data: payload.sourceData,

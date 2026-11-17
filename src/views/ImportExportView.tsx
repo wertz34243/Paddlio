@@ -3,6 +3,7 @@ import { createId } from "../data/storage";
 import { analyzeWorkbook, executeImport, importTypeLabels, updateAnalysisMapping } from "../features/importExport/engine";
 import { downloadExport, exportTypeLabels } from "../features/importExport/exportBuilder";
 import { parseImportFile } from "../features/importExport/parser";
+import { mergeImportedData } from "../features/importExport/mergeImportedData";
 import type { ExportJob, ExportType, ImportAnalysis, ImportField, ImportFileFormat, ImportProfile, ImportReport, ImportType, ParsedWorkbook } from "../features/importExport/types";
 import { requiredFieldsFor, supportedImportTypes, targetFieldLabels } from "../features/importExport/mappings";
 import type { PaddleMotionData, User } from "../domain/types";
@@ -115,7 +116,7 @@ export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, 
     const profile: ImportProfile = {
       id: createId("import-profile"),
       userId: user.userId,
-      clubId: user.profile.club,
+      clubId: cloudClubId || "",
       name: profileName.trim(),
       importType: analysis.importType,
       fileFormat: analysis.fileFormat,
@@ -143,11 +144,12 @@ export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, 
     setReport(null);
     try {
       const result = executeImport(analysis, data, user);
+      result.report.clubId = cloudClubId || "";
       const persistedRows = await persistImportedEntities(analysis.importType, data, result.data, user, cloudClubId);
       if (result.report.createdRows > 0 && persistedRows !== result.report.createdRows) {
         throw new Error("Nicht alle importierten Datensätze konnten gespeichert werden.");
       }
-      onDataChange(() => result.data);
+      onDataChange(current => mergeImportedData(current, data, result.data));
       setReport(result.report);
       setHistory((items) => [result.report, ...items]);
       setImportNotice(result.report.errorRows > 0
@@ -179,7 +181,7 @@ export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, 
     const job: ExportJob = {
       id: createId("export-job"),
       userId: user.userId,
-      clubId: user.profile.club,
+      clubId: cloudClubId || "",
       exportType,
       format: exportFormat,
       filters: {},

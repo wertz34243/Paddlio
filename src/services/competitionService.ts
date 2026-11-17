@@ -18,10 +18,13 @@ const bestCompletedRun = (competition: Competition): number | null => {
 export const upsertCloudCompetition = async (competition: Competition, clubId?: string): Promise<void> => {
   const client = getSupabaseClient();
   const cloudCompetitionId = competitionIdFor(competition);
+  // Club references must already exist in the cloud; never generate a UUID
+  // from a local club label. Parent and result must use the same reference.
+  const cloudClubId = toCloudUuidOrNull(clubId) ?? toCloudUuidOrNull(competition.clubId);
   const bestTotal = bestCompletedRun(competition);
   const competitionPayload = sanitizeCloudPayload({
     id: cloudCompetitionId,
-    club_id: clubId || null,
+    club_id: cloudClubId,
     user_id: toCloudUuidOrNull(competition.athleteId),
     created_by: toCloudUuidOrNull(competition.createdBy || competition.athleteId),
     name: competition.name || competition.location || "Wettkampf",
@@ -38,7 +41,7 @@ export const upsertCloudCompetition = async (competition: Competition, clubId?: 
   });
   const resultPayload = sanitizeCloudPayload({
     id: cloudCompetitionId,
-    club_id: competition.clubId || clubId || null,
+    club_id: cloudClubId,
     competition_id: cloudCompetitionId,
     athlete_id: toCloudUuidOrNull(competition.athleteId),
     competition_name: competition.name || competition.location || "Wettkampf",

@@ -62,7 +62,7 @@ describe("import mapping and validation", () => {
     };
     const first = executeImport(analyzeWorkbook(workbook, "competition_results"), { ...seedData, competitions: [] }, user);
     const second = executeImport(analyzeWorkbook(workbook, "competition_results"), first.data, user);
-    expect(first.data.competitions[0]).toMatchObject({ athleteId: user.userId, name: "Fiktiver Cup", run1PenaltySeconds: 2 });
+    expect(first.data.competitions[0]).toMatchObject({ athleteId: user.userId, clubId: "", name: "Fiktiver Cup", run1PenaltySeconds: 2 });
     expect(second.report.skippedRows).toBe(1);
     expect(second.data.competitions).toHaveLength(1);
   });

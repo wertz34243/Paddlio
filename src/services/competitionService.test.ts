@@ -15,13 +15,28 @@ vi.mock("../lib/supabase", () => ({ getSupabaseClient: () => ({}) }));
 vi.mock("./cloudIds", () => ({
   sanitizeCloudPayload: (value: Record<string, unknown>) => value,
   toCloudUuid: (value: string) => value,
-  toCloudUuidOrNull: (value?: string | null) => value || null,
+  toCloudUuidOrNull: (value?: string | null) => value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null,
 }));
 
 import { upsertCloudCompetition } from "./competitionService";
 
 describe("competition cloud persistence", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("uses the verified cloud club for both records despite a stale local club label", async () => {
+    const clubId = "11111111-1111-4111-8111-111111111111";
+    await upsertCloudCompetition({ ...seedData.competitions[0], clubId: "local-club" }, clubId);
+    for (const table of ["competitions", "competition_results"]) {
+      expect(runCloudWrite.mock.calls.find(call => call[0] === table)?.[2]).toMatchObject({ club_id: clubId });
+    }
+  });
+
+  it("never manufactures a foreign club reference from a local label", async () => {
+    await upsertCloudCompetition({ ...seedData.competitions[0], clubId: "local-club" });
+    for (const table of ["competitions", "competition_results"]) {
+      expect(runCloudWrite.mock.calls.find(call => call[0] === table)?.[2]).toMatchObject({ club_id: null });
+    }
+  });
 
   it("writes only the current DEV competition-result columns", async () => {
     await upsertCloudCompetition({ ...seedData.competitions[0], starterField: 24 });
