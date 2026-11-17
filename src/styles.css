@@ -12729,6 +12729,11 @@ body,
   display: none;
 }
 
+/* Keep the explanation visible when a More destination is limited on phones. */
+.app-shell-phone .more-category-shell .device-mode-panel {
+  display: grid;
+}
+
 .app-shell-phone .calendar-category-shell .po-page-header {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;

@@ -214,6 +214,7 @@ const moreFeatureBySegment: Record<MoreSegment, FeatureId> = {
 };
 
 const compactPhoneMoreSegments = new Set<MoreSegment>([
+  "competitions",
   "academy",
   "integrations",
   "profile",

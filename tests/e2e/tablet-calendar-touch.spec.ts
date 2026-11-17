@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { login } from "./helpers/auth";
+import { createDevCalendarFixture } from "./helpers/devCalendarFixture";
+let cleanupFixture: (() => Promise<void>) | undefined;
 
 const coachEmail = process.env.PADDLIO_E2E_COACH_EMAIL;
 const coachPassword = process.env.PADDLIO_E2E_COACH_PASSWORD;
@@ -62,8 +64,13 @@ async function ensureTrainingVisible(page: Page) {
 test.describe("tablet calendar touch interactions", () => {
   test.skip(!coachEmail || !coachPassword, "Development coach credentials are required for tablet screenshots.");
 
-  test.beforeEach(() => {
+  test.beforeEach(async ({}, testInfo) => {
     mkdirSync(screenshotDir, { recursive: true });
+    if (testInfo.project.name === "edge") cleanupFixture = await createDevCalendarFixture();
+  });
+  test.afterEach(async () => {
+    await cleanupFixture?.();
+    cleanupFixture = undefined;
   });
 
   test("captures compact tablet calendar interactions", async ({ page }, testInfo) => {

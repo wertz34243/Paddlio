@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { login } from "./helpers/auth";
+import { createDevCalendarFixture } from "./helpers/devCalendarFixture";
+let cleanupFixture: (() => Promise<void>) | undefined;
 
 const coachEmail = process.env.PADDLIO_E2E_COACH_EMAIL;
 const coachPassword = process.env.PADDLIO_E2E_COACH_PASSWORD;
@@ -45,10 +47,7 @@ async function openFirstTrainingDetail(page: Page) {
 
 async function ensureTrainingVisible(page: Page) {
   const entry = page.locator(".master-training-block-main, .master-training-pill [role='button'], .master-agenda-row button").first();
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (await entry.isVisible().catch(() => false)) return entry;
-    await page.getByRole("button", { name: "Vorheriger Zeitraum" }).click();
-  }
+  await page.getByRole("button", { name: "Heute", exact: true }).click();
   await expect(entry).toBeVisible({ timeout: 20_000 });
   return entry;
 }
@@ -113,8 +112,13 @@ async function openTemplateMode(page: Page, mode: "Training" | "Woche" | "Saison
 test.describe("tablet trainer workspace 4", () => {
   test.skip(!coachEmail || !coachPassword, "Development coach credentials are required for tablet screenshots.");
 
-  test.beforeEach(() => {
+  test.beforeEach(async ({}, testInfo) => {
     mkdirSync(screenshotDir, { recursive: true });
+    if (testInfo.project.name === "edge") cleanupFixture = await createDevCalendarFixture();
+  });
+  test.afterEach(async () => {
+    await cleanupFixture?.();
+    cleanupFixture = undefined;
   });
 
   test("captures landscape calendar, templates, detail and quick edit", async ({ page }, testInfo) => {

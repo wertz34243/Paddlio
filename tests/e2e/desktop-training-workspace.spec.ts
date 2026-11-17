@@ -161,12 +161,23 @@ test.describe("desktop training workspace", () => {
       };
     });
     const pressUntilScrolled = async (key: string, baseline: number, direction: "up" | "down") => {
-      await expect(async () => {
-        await page.keyboard.press(key);
-        const current = (await scrollMetrics()).top;
-        if (direction === "down") expect(current).toBeGreaterThan(baseline);
-        else expect(current).toBeLessThan(baseline);
-      }).toPass({ timeout: 10_000 });
+      await page.keyboard.press(key);
+      const position = expect.poll(async () => (await scrollMetrics()).top, { timeout: 10_000 });
+      if (direction === "down") await position.toBeGreaterThan(baseline);
+      else await position.toBeLessThan(baseline);
+      // Finish the browser's scroll animation before recording the next baseline.
+      await page.evaluate(() => new Promise<void>((resolve, reject) => {
+        let previous = -1, stableFrames = 0, frames = 0;
+        const tick = () => {
+          const current = document.scrollingElement?.scrollTop ?? 0;
+          stableFrames = current === previous ? stableFrames + 1 : 0;
+          previous = current;
+          if (stableFrames >= 5) resolve();
+          else if (++frames > 300) reject(new Error("Scroll animation did not settle"));
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }));
     };
 
     await expect.poll(async () => (await scrollMetrics()).max).toBeGreaterThan(100);

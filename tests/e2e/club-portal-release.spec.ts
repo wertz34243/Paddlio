@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { login } from "./helpers/auth";
 
 test("club admin persists portal material through reload", async ({ page }, info) => {
+  test.skip(!process.env.PADDLIO_E2E_CLUBADMIN_EMAIL || !process.env.PADDLIO_E2E_CLUBADMIN_PASSWORD, "Controlled DEV club-admin credentials are required for this writing test.");
   test.skip(info.project.name !== "edge", "Full club administration is a desktop/tablet feature.");
   test.setTimeout(90_000);
   const marker = `Release portal ${Date.now()}`;

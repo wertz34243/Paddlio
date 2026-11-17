@@ -29,9 +29,9 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request)
-        .then((response) => {
+        .then(async (response) => {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+          if (response.ok) await caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => {});
           return response;
         })
         .catch(() => caches.match("/").then((cached) => cached || caches.match("/offline.html"))),
@@ -43,8 +43,12 @@ self.addEventListener("fetch", (event) => {
   if (isAppBundle) {
     event.respondWith(
       fetch(event.request)
-        .then((response) => {
-          if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
+        .then(async (response) => {
+          // Clone before the browser consumes the body and finish before this fetch event ends.
+          if (response.ok) {
+            const copy = response.clone();
+            await caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          }
           return response;
         })
         .catch(() => caches.match(event.request)),
@@ -53,8 +57,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-      if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
+    caches.match(event.request).then((cached) => cached || fetch(event.request).then(async (response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        await caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+      }
       return response;
     })),
   );

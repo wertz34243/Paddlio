@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { login } from "./helpers/auth";
+import { createClient } from "@supabase/supabase-js";
 
 const coachEmail = process.env.PADDLIO_E2E_COACH_EMAIL;
 const coachPassword = process.env.PADDLIO_E2E_COACH_PASSWORD;
@@ -57,13 +58,15 @@ test.describe("tablet training builder", () => {
 
   test("captures tablet landscape builder states", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "edge", "Tablet builder screenshots run only in the edge project.");
+    const marker = `Tablet Builder ${Date.now()}`;
+    try {
     await page.setViewportSize({ width: 1194, height: 834 });
     await login(page, coachEmail!, coachPassword!);
     await openTabletBuilder(page);
 
     await capture(page, "01-builder-empty.png");
 
-    await page.locator(".tablet-timeline-top").getByLabel("Titel").fill(`Tablet Builder ${Date.now()}`);
+    await page.locator(".tablet-timeline-top").getByLabel("Titel").fill(marker);
     await page.locator(".tablet-assignment-strip").getByRole("button", { name: "Gruppe" }).click();
     const groupSelect = page.locator(".tablet-assignment-strip").getByLabel("Gruppe");
     if (await groupSelect.isVisible().catch(() => false)) {
@@ -94,6 +97,19 @@ test.describe("tablet training builder", () => {
     await clickVisible(page, "nav-plan");
     await expect(page.locator(".master-calendar-workspace")).toBeVisible({ timeout: 20_000 });
     await capture(page, "08-builder-final-calendar.png");
+    } finally {
+      if (process.env.VITE_SUPABASE_URL !== "https://nlllqsfdhfiwticrcrnp.supabase.co" || !coachEmail?.startsWith("e2e-")) throw new Error("DEV cleanup guard failed");
+      const client = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auth = await client.auth.signInWithPassword({ email: coachEmail, password: coachPassword! });
+      if (auth.error || !auth.data.user) throw new Error("DEV cleanup login failed");
+      try {
+        for (const table of ["training_plan_items", "training_templates"]) {
+          const removed = await client.from(table).delete().eq("owner_id", auth.data.user.id).eq("title", marker);
+          const remaining = await client.from(table).select("id").eq("owner_id", auth.data.user.id).eq("title", marker);
+          if (removed.error || remaining.error || remaining.data?.length) throw new Error(`Own fixture cleanup failed: ${table}`);
+        }
+      } finally { await client.auth.signOut({ scope: "local" }); }
+    }
   });
 
   test("captures tablet portrait builder states", async ({ page }, testInfo) => {

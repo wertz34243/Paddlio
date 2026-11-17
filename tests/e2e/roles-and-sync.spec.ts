@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { login } from "./helpers/auth";
+import { createClient } from "@supabase/supabase-js";
 
 const coachEmail = process.env.PADDLIO_E2E_COACH_EMAIL;
 const coachPassword = process.env.PADDLIO_E2E_COACH_PASSWORD;
@@ -238,6 +239,7 @@ test.describe("two-device training and feedback flow", () => {
     const marker = `E2E Sync Training ${runId}`;
     const feedbackComment = `E2E Feedback ${runId}`;
 
+    try {
     await login(coachPage, coachEmail!, coachPassword!);
     await login(athletePage, athleteEmail!, athletePassword!);
 
@@ -285,8 +287,30 @@ test.describe("two-device training and feedback flow", () => {
     await openCalendarWorkspace(athletePage);
     await expect(athletePage.getByText(marker)).not.toBeVisible({ timeout: 20_000 });
 
-    await coachContext.close();
-    await athleteContext.close();
+    } finally {
+      // Clean up only this run's uniquely marked synthetic training, even on failure.
+      try {
+        if (process.env.VITE_SUPABASE_URL !== "https://nlllqsfdhfiwticrcrnp.supabase.co" || !coachEmail?.startsWith("e2e-")) {
+          throw new Error("DEV fixture cleanup guard failed");
+        }
+        const client = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+        const auth = await client.auth.signInWithPassword({ email: coachEmail, password: coachPassword! });
+        if (auth.error || !auth.data.user) throw new Error("DEV fixture cleanup login failed");
+        try {
+          const rows = await client.from("training_plan_items").select("id").eq("owner_id", auth.data.user.id).like("notes", `%${marker}%`);
+          if (rows.error) throw new Error("DEV fixture cleanup lookup failed");
+          for (const row of rows.data ?? []) {
+            const deleted = await client.from("training_plan_items").delete().eq("id", row.id).eq("owner_id", auth.data.user.id);
+            if (deleted.error) throw new Error("DEV fixture cleanup failed");
+          }
+          const remaining = await client.from("training_plan_items").select("id").eq("owner_id", auth.data.user.id).like("notes", `%${marker}%`);
+          if (remaining.error || remaining.data?.length) throw new Error("DEV fixture cleanup not confirmed");
+        } finally { await client.auth.signOut({ scope: "local" }); }
+      } finally {
+        await coachContext.close();
+        await athleteContext.close();
+      }
+    }
   });
 });
 
