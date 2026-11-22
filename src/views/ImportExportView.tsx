@@ -17,6 +17,7 @@ type ImportExportViewProps = {
   sessionAccessToken?: string;
   cloudClubId?: string | null;
   onDataChange: (updater: (current: PaddleMotionData) => PaddleMotionData) => void;
+  onImportPersisted: (updater: (current: PaddleMotionData) => PaddleMotionData) => void;
 };
 
 type Panel = "import" | "export" | "polar" | "history" | "profiles" | "help";
@@ -39,7 +40,7 @@ const exportTypes: ExportType[] = [
   "academy_progress",
 ];
 
-export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, onDataChange }: ImportExportViewProps) {
+export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, onDataChange, onImportPersisted }: ImportExportViewProps) {
   const [panel, setPanel] = useState<Panel>("polar");
   const [importType, setImportType] = useState<ImportType>("training_plans");
   const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
@@ -149,7 +150,7 @@ export function ImportExportView({ data, user, sessionAccessToken, cloudClubId, 
       if (result.report.createdRows > 0 && persistedRows !== result.report.createdRows) {
         throw new Error("Nicht alle importierten Datensätze konnten gespeichert werden.");
       }
-      onDataChange(current => mergeImportedData(current, data, result.data));
+      onImportPersisted(current => mergeImportedData(current, data, result.data));
       setReport(result.report);
       setHistory((items) => [result.report, ...items]);
       setImportNotice(result.report.errorRows > 0

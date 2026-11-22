@@ -268,6 +268,7 @@ function AppContent() {
     session,
     data,
     setData,
+    setPersistedData,
     profile: cloudProfile,
     loading,
     passwordRecovery,
@@ -1504,7 +1505,7 @@ function AppContent() {
             </div>
           );
         }
-        return <ImportExportView data={activeData} user={activeUser} sessionAccessToken={session?.access_token} cloudClubId={cloudProfile?.club_id} onDataChange={updateData} />;
+        return <ImportExportView data={activeData} user={activeUser} sessionAccessToken={session?.access_token} cloudClubId={cloudProfile?.club_id} onDataChange={updateData} onImportPersisted={(updater) => setPersistedData(current => current ? updater(current) : current)} />;
       case "feedback":
         return <BetaReleaseView data={activeData} user={activeUser} mode="feedback" onDataChange={updateData} />;
       case "betaGuide":

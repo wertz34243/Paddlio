@@ -91,6 +91,7 @@ import {
   listCloudAcademyQuizzes,
 } from "../services/academyService";
 import { migrateLocalDataToCloud, syncDataSnapshotToCloud } from "../services/migrationService";
+import { applyLocalDataUpdate } from "./localDataUpdate";
 import { subscribeToCoachClub, subscribeToNotifications, subscribeToUserTrainings, unsubscribeAll, type RealtimeConnectionState } from "../services/realtimeService";
 
 export type CloudConnectionState = "connected" | "syncing" | "offline" | "pending" | "limited" | "disabled" | "error";
@@ -106,6 +107,7 @@ type AuthContextValue = {
   club: Club | null;
   data: PaddleMotionData | null;
   setData: (updater: PaddleMotionData | ((current: PaddleMotionData | null) => PaddleMotionData | null)) => void;
+  setPersistedData: (updater: (current: PaddleMotionData | null) => PaddleMotionData | null) => void;
   loading: boolean;
   cloudStatus: CloudConnectionState;
   syncCount: number;
@@ -1209,19 +1211,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (syncTimeoutRef.current) window.clearTimeout(syncTimeoutRef.current);
   }, []);
 
-  const setData: AuthContextValue["setData"] = (updater) => {
+  const updateLocalData = (updater: Parameters<AuthContextValue["setData"]>[0], alreadyPersisted: boolean) => {
     dataRevisionRef.current += 1;
-    setDataState((current) => {
-      const next = typeof updater === "function" ? updater(current) : updater;
-      if (next && currentUser) {
-        saveData(currentUser.id, next);
-        if (profile && navigator.onLine) {
-          scheduleCloudSnapshotSync(next, profile);
-        }
-      }
-      return next;
-    });
+    setDataState((current) => applyLocalDataUpdate(current, updater,
+      (next) => { if (currentUser) saveData(currentUser.id, next); },
+      !alreadyPersisted && currentUser && profile && navigator.onLine
+        ? (next) => scheduleCloudSnapshotSync(next, profile)
+        : undefined,
+    ));
   };
+  const setData: AuthContextValue["setData"] = (updater) => updateLocalData(updater, false);
+  const setPersistedData: AuthContextValue["setPersistedData"] = (updater) => updateLocalData(updater, true);
 
   useEffect(() => {
     if (!supabase || !session?.user.id) return undefined;
@@ -1419,6 +1419,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     club,
     data,
     setData,
+    setPersistedData,
     loading,
     cloudStatus,
     syncCount,
