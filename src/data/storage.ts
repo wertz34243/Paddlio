@@ -2172,7 +2172,8 @@ const bindDataToUser = (data: PaddleMotionData, authUser: AuthUser): PaddleMotio
       clubId: entry.clubId || authUser.clubId,
       assignedAthleteId: entry.assignedAthleteId || athlete.id,
       assignedAthleteIds: entry.assignedAthleteIds.length > 0 ? entry.assignedAthleteIds : [athlete.id],
-      createdByUserId: authUser.userId,
+      // Cache ownership is not training authorship: preserve the coach mapped from cloud.
+      createdByUserId: entry.createdByUserId,
     })),
     trainingFeedback: normalized.trainingFeedback,
     goals: normalized.goals.map((goal) => ({
