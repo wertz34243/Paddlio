@@ -1333,7 +1333,7 @@ function AppContent() {
   };
 
   const renderCompetitionArea = () => (
-    <div className="category-shell">
+    <div className="category-shell competition-category-shell">
       <SegmentNav
         label="Wettkampf Kategorien"
         items={[

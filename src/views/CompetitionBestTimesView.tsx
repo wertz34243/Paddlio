@@ -35,7 +35,7 @@ export function CompetitionBestTimesView({ competitions }: CompetitionBestTimesV
 
   return (
     <div className="stack">
-      <section className="summary-strip">
+      <section className="summary-strip competition-best-times-summary">
         {boatClasses.map((boatClass) => {
           const best = bestForBoat(competitions, boatClass);
           return (
