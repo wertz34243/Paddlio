@@ -608,7 +608,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setPasswordRecovery(false);
     setCloudStatus(isSupabaseConfigured ? "connected" : "disabled");
-    setCloudMessage("E-Mail-Adresse bestätigt. Du kannst dich jetzt anmelden.");
+    setCloudMessage("Bestätigungslink geöffnet. Bitte melde dich an; erst die erfolgreiche Anmeldung bestätigt den Zugang.");
     clearAuthUrlParameters();
     if (supabase) await supabase.auth.signOut();
     clearSession();
@@ -1107,7 +1107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void finishEmailConfirmationFlow();
     } else if (typeof window !== "undefined" && window.sessionStorage.getItem(EMAIL_CONFIRMATION_STORAGE_KEY) === "done") {
       window.sessionStorage.removeItem(EMAIL_CONFIRMATION_STORAGE_KEY);
-      setCloudMessage("E-Mail-Adresse bestätigt. Du kannst dich jetzt anmelden.");
+      setCloudMessage("Bestätigungslink geöffnet. Bitte melde dich an; erst die erfolgreiche Anmeldung bestätigt den Zugang.");
       void refreshCloudData();
     } else {
       void refreshCloudData();
@@ -1288,7 +1288,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       logCloudError("Registrierung", error);
-      return { ok: false, message: "Das Konto konnte gerade nicht erstellt werden. Bitte versuche es später erneut." };
+      return { ok: false, message: "Das Konto konnte nicht vollständig erstellt werden. Auch der Vereinsbeitritt ist nicht bestätigt. Bitte prüfe deine Angaben und versuche es später erneut." };
     }
     if (result.session?.user) {
       try {
@@ -1449,4 +1449,3 @@ export const useAuth = (): AuthContextValue => {
   }
   return context;
 };
-

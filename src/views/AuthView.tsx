@@ -6,10 +6,12 @@ import { type LoginInput, type RegisterInput } from "../data/storage";
 import type { CloudAuthResult } from "../auth/AuthProvider";
 import { isUserVisibleLoginMessage } from "../auth/authMessages";
 import { resolveRegistrationClubSelection } from "../auth/registrationClubs";
+import { registrationConfirmationError } from "../auth/registrationConfirmation";
 import { listRegistrationClubs, type RegistrationClub } from "../services/registrationClubService";
 import { PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS_TEXT } from "../domain/passwordPolicy";
 
 type AuthMode = "login" | "register";
+const initialConfirmationError = typeof window === "undefined" ? "" : registrationConfirmationError(window.location.search, window.location.hash);
 
 type AuthViewProps = {
   onLogin: (input: LoginInput, captchaToken?: string) => Promise<CloudAuthResult>;
@@ -24,7 +26,7 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
   const [clubs, setClubs] = useState<RegistrationClub[]>([]);
   const [clubListStatus, setClubListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [suggestClub, setSuggestClub] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialConfirmationError);
   const [messageOk, setMessageOk] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
@@ -93,7 +95,7 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
       suggestClub ? "" : String(formData.get("clubId") ?? ""),
       String(formData.get("club") ?? ""),
     );
-    if (!suggestClub && (clubListStatus !== "ready" || !selectedClub.isCanonicalCloudClub)) {
+    if (!suggestClub && String(formData.get("clubId") ?? "") && (clubListStatus !== "ready" || !selectedClub.isCanonicalCloudClub)) {
       setMessage("Bitte wähle einen Verein aus der aktuell geladenen Liste oder schlage einen Verein vor.");
       setMessageOk(false);
       return;
@@ -261,8 +263,9 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
                 {clubListStatus === "loading" ? <span role="status">Vereine werden geladen.</span> : null}
                 {clubListStatus === "error" ? <span role="alert">Die Vereinsliste konnte nicht geladen werden. Bitte versuche es später erneut oder schlage einen Verein vor.</span> : null}
                 {clubListStatus === "ready" && clubs.length === 0 ? <span role="status">Keine Vereine verfügbar. Du kannst einen Verein vorschlagen.</span> : null}
-                <select name="clubId" required disabled={clubListStatus !== "ready" || clubs.length === 0}>
-                  <option value="">Bitte wählen</option>
+                <span>Die Vereinsauswahl ist ein Beitrittswunsch. Nach der E-Mail-Bestätigung wird eine Anfrage angelegt. Vereinsrechte erhältst du erst nach Freigabe.</span>
+                <select name="clubId" disabled={clubListStatus !== "ready" || clubs.length === 0}>
+                  <option value="">Ohne Vereinsbeitritt registrieren</option>
                   {clubs.map((club) => (
                     <option key={club.clubId} value={club.clubId}>
                       {club.name}

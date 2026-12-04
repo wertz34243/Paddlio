@@ -76,7 +76,7 @@ export async function persistImportedEntities(
       const payload = {
       id: item.id,
       club_id: toCloudUuidOrNull(cloudClubId) ?? toCloudUuidOrNull(item.clubId),
-      coach_id: user.userId,
+      coach_id: null,
       name: item.name,
       description: item.description,
       age_category: item.ageCategory || null,

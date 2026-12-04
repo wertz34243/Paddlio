@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { ClubJoinPanel } from "../components/ClubJoinPanel";
 import { SegmentNav, type SegmentItem } from "../components/SegmentNav";
 import { createId } from "../data/storage";
 import { canManageAdminArea, canUseCoachArea, getAthletesForCurrentUser, getGroupsForCurrentUser } from "../domain/accessControl";
@@ -166,6 +167,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
       <section className="section-block">
         <p className="eyebrow">Verein</p>
         <h3>{user.profile.club || "Mein Verein"}</h3>
+        <ClubJoinPanel />
         <p className="card-note">Athleten sehen hier aktuell die eigene Vereinszuordnung. Das vollständige Vereinsportal ist für Coach, ClubAdmin und Admin freigeschaltet.</p>
       </section>
     );
@@ -490,6 +492,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
     <div className="category-shell club-portal">
       <SegmentNav label="Vereinsportal" items={segments} activeId={segment} onChange={setSegment} />
       <div className="segment-content stack">
+        {canEditClubAdministration && <ClubJoinPanel management />}
         <section className="home-profile-card premium-hero">
           <div className="home-avatar">{settings.logoUrl ? <img src={settings.logoUrl} alt="" /> : "V"}</div>
           <div><p className="eyebrow">Vereinsportal</p><h2>{isAdmin ? "Alle Vereine" : user.profile.club || "Mein Verein"}</h2><p className="hero-slogan">Mitglieder. Training. Material. Organisation.</p></div>

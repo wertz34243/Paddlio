@@ -29,7 +29,6 @@ import { reviewCloudClubRequest, setCloudClubStatus, upsertCloudClub, type Cloud
 import {
   reviewCloudTrainerRequest,
   setCloudAthleteGroups,
-  setCloudGroupMembers,
   setCloudTrainingGroupStatus,
   upsertCloudTrainingGroup,
   type CloudTrainerRequest,
@@ -363,15 +362,13 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
       ...(editingGroup ?? {
         id: groupId,
         groupId,
-        coachUserId: user.userId,
-        coachId: user.userId,
+        coachUserId: "",
+        coachId: "",
         clubId: userClubId,
         createdAt: timestamp,
       }),
       groupId: editingGroup?.groupId ?? groupId,
       clubId: editingGroup?.clubId || userClubId,
-      coachUserId: user.userId,
-      coachId: user.userId,
       name: String(formData.get("name") ?? "").trim(),
       description: String(formData.get("description") ?? "").trim(),
       ageCategory: String(formData.get("ageCategory") ?? "") as AgeClass | "",
@@ -388,7 +385,6 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
       const cloudGroup = await upsertCloudTrainingGroup({
         ...(editingGroup?.id && isUuid(editingGroup.id) ? { id: editingGroup.id } : {}),
         club_id: group.clubId,
-        coach_id: user.userId,
         name: group.name,
         description: group.description,
         age_category: group.ageCategory || null,
@@ -396,7 +392,7 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
         training_focus: group.trainingFocus,
         color: group.color,
         status: group.status,
-      });
+      }, selectedAthletes);
       const persistedGroup = cloudGroup ? {
         ...group,
         id: cloudGroup.id,
@@ -404,7 +400,6 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
         createdAt: cloudGroup.created_at,
         updatedAt: cloudGroup.updated_at,
       } : group;
-      await setCloudGroupMembers(persistedGroup.id, selectedAthletes);
       onDataChange((current) => ({
         ...current,
         coachGroups: current.coachGroups.some((item) => item.id === persistedGroup.id || item.id === group.id)
@@ -430,7 +425,6 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
   const deleteGroup = (id: string) => {
     void runCloudAction("Trainingsgruppe deaktiviert", async () => {
       if (isUuid(id)) {
-        await setCloudGroupMembers(id, []);
         await setCloudTrainingGroupStatus(id, "inactive");
       }
 
@@ -567,7 +561,7 @@ export function CoachView({ data, user, onDataChange }: CoachViewProps) {
   const changeTrainingGroup = (targetUserId: string, trainingGroupId: string) => {
     void runCloudAction("Gruppenzuweisung gespeichert", async () => {
       await setCloudAthleteGroups(targetUserId, trainingGroupId ? [trainingGroupId] : []);
-      setAuthUsers(updateAuthUserProfileFields(targetUserId, { trainingGroupId, coachId: user.userId }));
+      setAuthUsers(updateAuthUserProfileFields(targetUserId, { trainingGroupId }));
     });
   };
 

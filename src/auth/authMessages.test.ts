@@ -4,6 +4,7 @@ import { isUserVisibleLoginMessage, PROFILE_SYNC_RETRY_MESSAGE } from "./authMes
 describe("auth login messages", () => {
   it("keeps email confirmation visible on the login screen", () => {
     expect(isUserVisibleLoginMessage("E-Mail-Adresse bestätigt. Du kannst dich jetzt anmelden.")).toBe(true);
+    expect(isUserVisibleLoginMessage("Bestätigungslink geöffnet. Bitte melde dich an; erst die erfolgreiche Anmeldung bestätigt den Zugang.")).toBe(true);
   });
 
   it("keeps the neutral login prompt visible", () => {

@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "test \"$VERCEL_ENV\" = preview && test \"$VITE_SUPABASE_URL\" = https://nlllqsfdhfiwticrcrnp.supabase.co && npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
   "headers": [

@@ -1,5 +1,6 @@
 const LOGIN_ALLOWED_MESSAGE_PATTERNS = [
   /E-Mail-Adresse bestätigt/i,
+  /Bestätigungslink geöffnet/i,
   /Bitte melde dich/i,
   /Bestätigungsmail/i,
   /Passwort/i,
