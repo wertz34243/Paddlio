@@ -9,6 +9,8 @@ const buildCommit = process.env.VERCEL_GIT_COMMIT_SHA
 export default defineConfig({
   plugins: [react()],
   define: {
+    __ADOPTION_HOST__: JSON.stringify(process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "release/dev-adoption-20261210" ? process.env.VERCEL_URL ?? "" : ""),
+    __ADOPTION_REVISION__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA ?? ""),
     __BUILD_COMMIT__: JSON.stringify(buildCommit.slice(0, 8)),
   },
   build: {

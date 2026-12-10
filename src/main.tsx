@@ -16,7 +16,8 @@ if (!isPublicWebsite) {
   document.head.append(robotsMeta);
 }
 
-const rootModule = isPublicWebsite
+const adoption = window.location.pathname.startsWith("/dev-traineruebernahme/");
+const rootModule = adoption ? import("./DevAdoption") : isPublicWebsite
   ? import("./public/PublicWebsite")
   : Promise.all([import("./styles.css"), import("./App")]).then(([, appModule]) => appModule);
 
@@ -29,7 +30,7 @@ const canUseServiceWorker =
   (window.location.protocol === "https:" ||
     !["localhost", "127.0.0.1", "::1"].includes(window.location.hostname));
 
-if (canUseServiceWorker && !isPublicWebsite) {
+if (canUseServiceWorker && !isPublicWebsite && !adoption) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {
       // Paddlio remains fully usable without offline support.

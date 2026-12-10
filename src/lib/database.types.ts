@@ -11,6 +11,7 @@ export type GoalType = "time" | "count" | "percent" | "text";
 export type Database = {
   public: {
     Functions: {
+      paddlio_dev_adopt_two_20261205: { Args: Record<string, never>; Returns: number };
       paddlio_save_group_500: {
         Args: { target_group: string | null; details: Json; athlete_ids: string[] };
         Returns: Database["public"]["Tables"]["training_groups"]["Row"];
