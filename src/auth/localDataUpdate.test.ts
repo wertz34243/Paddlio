@@ -12,7 +12,7 @@ import { readOfflineQueue, setOfflineQueueUser, writeOfflineQueue } from "../ser
 const { writeCompetition, backend } = vi.hoisted(() => ({ writeCompetition: vi.fn(), backend: vi.fn(() => { throw Error("Unexpected backend write"); }) }));
 vi.mock("../services/competitionService", () => ({ upsertCloudCompetition: writeCompetition }));
 vi.mock("../lib/supabase", () => ({ getSupabaseClient: () => ({ from: backend }) }));
-vi.mock("../services/localFirstCacheService", () => ({ writeLocalFirstCache: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../services/localFirstCacheService", () => ({ writeLocalFirstCache: vi.fn().mockResolvedValue(undefined), isLocalFirstCacheBlocked: vi.fn().mockReturnValue(false), getLocalFirstCacheGeneration: vi.fn().mockReturnValue("test-generation"), mayReadLegacyLocalFirstCache: vi.fn().mockReturnValue(true) }));
 const actor = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const coach = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const training = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";

@@ -1,3 +1,4 @@
+import { getLocalFirstCacheGeneration } from "./localFirstCacheService";
 import { writeTrainingConditionally, TrainingConflictError } from "./trainingConflictService";
 import { getSupabaseClient } from "../lib/supabase";
 import { sanitizeCloudPayload } from "./cloudIds";
@@ -52,6 +53,15 @@ const QUARANTINE_QUEUE_KEY = `${SYNC_QUEUE_KEY}:unscoped`;
 const MAX_RETRY_COUNT = 5;
 const QUEUE_REPAIR_VERSION = 4;
 let activeQueueUserId = "";
+let activeQueueGeneration: string | null = null;
+export const captureOfflineQueueLease = () => ({userId: activeQueueUserId, generation: activeQueueGeneration});
+export const isOfflineQueueLeaseCurrent = (lease: ReturnType<typeof captureOfflineQueueLease>) => Boolean(lease.generation && lease.userId && lease.userId === activeQueueUserId && lease.generation === activeQueueGeneration && lease.generation === getLocalFirstCacheGeneration(lease.userId));
+export const assertOfflineQueueLease = (lease = captureOfflineQueueLease()) => { if (!isOfflineQueueLeaseCurrent(lease)) throw new Error("Lokale Sync-Sitzung gesperrt."); };
+export const assertLogoutQueueEmpty = (userId: string) => {
+  const raw = window.localStorage.getItem(queueKey(userId));
+  const parsed = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.length) throw new Error("Nicht synchronisierte oder unlesbare lokale Entwuerfe. Logout abgebrochen.");
+};
 
 const queueKey = (userId: string): string => `${SYNC_QUEUE_KEY}:${userId}`;
 
@@ -138,21 +148,25 @@ const migrateLegacyQueue = (userId: string): void => {
 };
 
 export const setOfflineQueueUser = (userId: string | null): void => {
-  activeQueueUserId = userId ?? "";
+  activeQueueGeneration = userId ? getLocalFirstCacheGeneration(userId) : null;
+  activeQueueUserId = activeQueueGeneration ? userId! : "";
   if (activeQueueUserId) migrateLegacyQueue(activeQueueUserId);
   window.dispatchEvent(new CustomEvent("paddlio-sync-queue-changed", { detail: { userId: activeQueueUserId } }));
 };
 
-export const getOfflineQueueUser = (): string => activeQueueUserId;
+export const getOfflineQueueUser = (): string => isOfflineQueueLeaseCurrent(captureOfflineQueueLease()) ? activeQueueUserId : "";
+export const purgeDeletedAccountQueue = (userId: string): void => {
+  if (userId) window.localStorage.removeItem(queueKey(userId));
+};
 
 export const readOfflineQueue = (): OfflineQueueItem[] => {
-  if (!activeQueueUserId) return [];
+  if (!isOfflineQueueLeaseCurrent(captureOfflineQueueLease())) return [];
   return parseQueue(window.localStorage.getItem(queueKey(activeQueueUserId)), activeQueueUserId)
     .filter((item) => item.userId === activeQueueUserId);
 };
 
 export const writeOfflineQueue = (items: OfflineQueueItem[]): void => {
-  if (!activeQueueUserId) return;
+  assertOfflineQueueLease();
   try {
     const ownItems = items.filter((item) => item.userId === activeQueueUserId);
     window.localStorage.setItem(queueKey(activeQueueUserId), JSON.stringify(ownItems));
@@ -218,6 +232,7 @@ export const discardOfflineQueueItem = (queueItemId: string): boolean => {
 export const enqueueOfflineChange = (
   item: Omit<OfflineQueueItem, "id" | "createdAt" | "retryCount" | "status" | "userId"> & { userId?: string },
 ): void => {
+  assertOfflineQueueLease();
   const itemUserId = item.userId || activeQueueUserId;
   if (!activeQueueUserId || itemUserId !== activeQueueUserId) {
     console.error("[Paddlio Sync] Änderung ohne passenden Account-Kontext wurde nicht in eine fremde Queue geschrieben.");
@@ -324,7 +339,7 @@ const flushQueueItem = async (item: OfflineQueueItem): Promise<void> => {
 
 let flushRunning = false;
 const flushQueue = async (priority?: SyncPriority): Promise<number> => {
-  const scope = activeQueueUserId;
+  const scope = captureOfflineQueueLease();
   const client = getSupabaseClient();
   if (!client || !isOnline()) return 0;
 
@@ -335,7 +350,7 @@ const flushQueue = async (priority?: SyncPriority): Promise<number> => {
   let synced = 0;
 
   for (const item of selected) {
-    if (scope !== activeQueueUserId) return synced;
+    if (!isOfflineQueueLeaseCurrent(scope)) return synced;
     if (item.retryCount >= MAX_RETRY_COUNT) {
       failed.push({ ...item, status: "failed", lastError: item.lastError ?? "Maximale Anzahl an Sync-Versuchen erreicht." });
       continue;
@@ -361,7 +376,7 @@ const flushQueue = async (priority?: SyncPriority): Promise<number> => {
     }
   }
 
-  if (scope !== activeQueueUserId) return synced;
+  if (!isOfflineQueueLeaseCurrent(scope)) return synced;
   const processedIds = new Set(selected.map(item => item.id));
   const addedWhileFlushing = readOfflineQueue().filter(item => !processedIds.has(item.id) && !untouched.some(old => old.id === item.id));
   writeOfflineQueue([...untouched, ...addedWhileFlushing, ...failed]);
@@ -370,7 +385,8 @@ const flushQueue = async (priority?: SyncPriority): Promise<number> => {
 
 export const getTrainingConflicts = () => readOfflineQueue().filter(item => item.lastErrorCode === "TRAINING_CONFLICT");
 export async function resolveTrainingConflict(id: string, choice: "server" | "local"): Promise<void> {
-  const userId = activeQueueUserId;
+  const lease = captureOfflineQueueLease();
+  assertOfflineQueueLease(lease);
   const item = getTrainingConflicts().find(row => row.id === id);
   if (!item) return;
   if (choice === "local") {
@@ -378,13 +394,13 @@ export async function resolveTrainingConflict(id: string, choice: "server" | "lo
     try {
       await writeTrainingConditionally({ ...item.payload, _base_updated_at: item.conflictServer.updated_at }, false);
     } catch (error) {
-      if (userId === activeQueueUserId && error instanceof TrainingConflictError) {
+      if (isOfflineQueueLeaseCurrent(lease) && error instanceof TrainingConflictError) {
         writeOfflineQueue(readOfflineQueue().map(row => row.id === id ? { ...row, conflictServer: error.server } : row));
       }
       throw error;
     }
   }
-  if (userId === activeQueueUserId) {
+  if (isOfflineQueueLeaseCurrent(lease)) {
     writeOfflineQueue(readOfflineQueue().filter(row => row.id !== id));
     window.dispatchEvent(new Event("paddlio-training-conflict-resolved"));
   }

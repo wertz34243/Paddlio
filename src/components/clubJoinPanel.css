@@ -1,0 +1,5 @@
+.club-join-panel { min-width: 0; overflow-wrap: anywhere; }
+.club-join-entry { display: grid; gap: .4rem; padding-block: .75rem; }
+.club-join-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.club-join-panel button { min-height: 44px; max-width: 100%; white-space: normal; }
+@media (max-width: 480px) { .club-join-actions button { flex: 1 1 100%; } }

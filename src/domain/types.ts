@@ -746,6 +746,8 @@ export type ClubDocument = {
   fileUrl: string;
   mimeType: string;
   visibleForRoles: UserRole[];
+  ownerUserId?: string;
+  visibility?: string;
   uploadedByUserId: string;
   createdAt: string;
   updatedAt: string;

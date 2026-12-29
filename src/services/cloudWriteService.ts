@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "../lib/supabase";
 import { classifySyncWriteError } from "./syncErrorPolicy";
+import { captureOfflineQueueLease, assertOfflineQueueLease } from "./offlineQueueService";
 import { enqueueSyncChange } from "./syncService";
 
 type CloudWrite = () => Promise<{ error: unknown }>;
@@ -12,8 +13,10 @@ export const runCloudWrite = async (
   payload: Record<string, unknown>,
   write: (client: NonNullable<ReturnType<typeof getSupabaseClient>>) => ReturnType<CloudWrite>,
 ): Promise<CloudWriteResult> => {
+  const lease = captureOfflineQueueLease();
   const client = getSupabaseClient();
   if (!client || typeof navigator !== "undefined" && !navigator.onLine) {
+    assertOfflineQueueLease(lease);
     enqueueSyncChange({ tableName, action, payload });
     return "queued";
   }
@@ -24,7 +27,8 @@ export const runCloudWrite = async (
     return "synced";
   } catch (error) {
     if (classifySyncWriteError(error) === "retryable") {
-      enqueueSyncChange({ tableName, action, payload });
+      assertOfflineQueueLease(lease);
+    enqueueSyncChange({ tableName, action, payload });
       return "queued";
     }
     throw error;

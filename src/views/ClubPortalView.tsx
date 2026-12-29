@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { ClubJoinPanel } from "../components/ClubJoinPanel";
 import { SegmentNav, type SegmentItem } from "../components/SegmentNav";
 import { createId } from "../data/storage";
+import { canReadClubDocument } from "../domain/clubDocumentScope";
 import { canManageAdminArea, canUseCoachArea, getAthletesForCurrentUser, getGroupsForCurrentUser } from "../domain/accessControl";
 import type {
   BoatClass,
@@ -145,7 +147,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
   const material = data.clubMaterial.filter((item) => isAdmin || clubIds.includes(item.clubId));
   const boats = data.clubBoats.filter((item) => isAdmin || clubIds.includes(item.clubId));
   const events = data.clubEvents.filter((item) => isAdmin || clubIds.includes(item.clubId)).sort((a, b) => a.date.localeCompare(b.date));
-  const documents = data.clubDocuments.filter((item) => isAdmin || clubIds.includes(item.clubId));
+  const documents = data.clubDocuments.filter((item) => canReadClubDocument(item, user.userId, user.role, primaryClubId));
   const messages = data.clubMessages.filter((item) => isAdmin || clubIds.includes(item.clubId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const settings = data.clubSettings.find((item) => item.clubId === primaryClubId) ?? {
     clubId: primaryClubId,
@@ -166,6 +168,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
       <section className="section-block">
         <p className="eyebrow">Verein</p>
         <h3>{user.profile.club || "Mein Verein"}</h3>
+        <ClubJoinPanel />
         <p className="card-note">Athleten sehen hier aktuell die eigene Vereinszuordnung. Das vollständige Vereinsportal ist für Coach, ClubAdmin und Admin freigeschaltet.</p>
       </section>
     );
@@ -258,7 +261,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
 
   const upsertDocument = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canEditClubAdministration) { setMessage("Dokumente verwaltet die Vereinsadministration."); return; }
+    if (!canEditClubAdministration || !primaryClubId) { setMessage("Dokumente verwaltet die Vereinsadministration eines zugeordneten Vereins."); return; }
     const form = new FormData(event.currentTarget);
     const timestamp = new Date().toISOString();
     const document: ClubDocument = {
@@ -269,7 +272,8 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
       fileName: String(form.get("fileName") ?? "").trim(),
       fileUrl: String(form.get("fileUrl") ?? "").trim(),
       mimeType: String(form.get("mimeType") ?? "").trim(),
-      visibleForRoles: form.getAll("visibleForRoles").map(String) as UserRole[],
+      visibleForRoles: ["clubAdmin", "admin"],
+      visibility: "club",
       uploadedByUserId: user.userId,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -446,7 +450,8 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
   const documentsView = (
     <section className="section-block">
       <div className="section-heading"><div><p className="eyebrow">Verein</p><h3>Dokumente</h3></div></div>
-      <form className="entry-form" onSubmit={upsertDocument}><div className="form-grid"><label>Ordner<select name="folder">{documentFolders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label><label>Titel<input name="title" required /></label><label>Dateiname<input name="fileName" /></label><label>Datei URL<input name="fileUrl" /></label><label>MIME Typ<input name="mimeType" placeholder="application/pdf" /></label></div><div className="choice-group"><span>Sichtbar für</span><div className="tag-row">{(["coach", "teamAdmin", "clubAdmin", "admin"] as UserRole[]).map((role) => <label className="toggle-row" key={role}>{roleLabel[role]}<input name="visibleForRoles" type="checkbox" value={role} defaultChecked /></label>)}</div></div><button className="save-button" type="submit" disabled={!canEditClubAdministration}>Dokument speichern</button></form>
+      <p>Dokumente sind derzeit nur für Eigentümer, Ersteller und die berechtigte Vereinsadministration sichtbar. Eine Freigabe an Trainer oder TeamAdmins ist nicht verfügbar.</p>
+      {canEditClubAdministration && primaryClubId && <form className="entry-form" onSubmit={upsertDocument}><div className="form-grid"><label>Ordner<select name="folder">{documentFolders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}</select></label><label>Titel<input name="title" required /></label><label>Dateiname<input name="fileName" /></label><label>Datei URL<input name="fileUrl" /></label><label>MIME Typ<input name="mimeType" placeholder="application/pdf" /></label></div><button className="save-button" type="submit" disabled={!canEditClubAdministration}>Dokument speichern</button></form>}
       <div className="club-card-list">{documents.length ? documents.map((document) => <article className="user-admin-card" key={document.id}><strong>{document.title}</strong><span>{document.folder} - {document.fileName || "Metadaten"}</span><small>{document.fileUrl || "Upload vorbereitet, Storage-Bucket folgt."}</small></article>) : <p className="empty-state">Noch keine Dokumente vorhanden.</p>}</div>
     </section>
   );
@@ -490,6 +495,7 @@ export function ClubPortalView({ data, user, onDataChange }: ClubPortalViewProps
     <div className="category-shell club-portal">
       <SegmentNav label="Vereinsportal" items={segments} activeId={segment} onChange={setSegment} />
       <div className="segment-content stack">
+        {canEditClubAdministration && <ClubJoinPanel management />}
         <section className="home-profile-card premium-hero">
           <div className="home-avatar">{settings.logoUrl ? <img src={settings.logoUrl} alt="" /> : "V"}</div>
           <div><p className="eyebrow">Vereinsportal</p><h2>{isAdmin ? "Alle Vereine" : user.profile.club || "Mein Verein"}</h2><p className="hero-slogan">Mitglieder. Training. Material. Organisation.</p></div>

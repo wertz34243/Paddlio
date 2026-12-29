@@ -3,7 +3,7 @@ import { academyInitialData } from "../features/academy/academyContent";
 import { getWeekdayFromDate } from "../domain/trainingPlan";
 import { isAtLeastAge } from "../domain/registrationAge";
 import { PASSWORD_REQUIREMENTS_TEXT, passwordMeetsRequirements } from "../domain/passwordPolicy";
-import { writeLocalFirstCache } from "../services/localFirstCacheService";
+import { getLocalFirstCacheGeneration, isLocalFirstCacheBlocked, mayReadLegacyLocalFirstCache, writeLocalFirstCache } from "../services/localFirstCacheService";
 import type {
   AgeClass,
   Athlete,
@@ -200,6 +200,8 @@ export type AuthResult =
   | { ok: false; message: string };
 
 const memoryStorage = new Map<string, string>();
+// Cloud user/club/approval directories are session memory, not browser-wide disk caches.
+const protectedDirectoryKeys = new Set([USERS_KEY, CLUBS_KEY, TRAINER_REQUESTS_KEY, CLUB_REQUESTS_KEY]);
 
 const now = (): string => new Date().toISOString();
 
@@ -218,6 +220,7 @@ const getStorage = (): Storage | null => {
 };
 
 const readStorage = (key: string): string | null => {
+  if (protectedDirectoryKeys.has(key)) return memoryStorage.get(key) ?? null;
   const storage = getStorage();
   return storage?.getItem(key) ?? memoryStorage.get(key) ?? null;
 };
@@ -226,6 +229,10 @@ const writeStorage = (key: string, value: string): void => {
   memoryStorage.set(key, value);
 
   const storage = getStorage();
+  if (protectedDirectoryKeys.has(key)) {
+    try { storage?.removeItem(key); } catch { /* never persist directory data */ }
+    return;
+  }
   if (!storage) {
     return;
   }
@@ -698,6 +705,8 @@ const normalizeClubDocuments = (items: Array<Partial<ClubDocument> & Pick<ClubDo
     fileUrl: item.fileUrl ?? "",
     mimeType: item.mimeType ?? "",
     visibleForRoles: Array.isArray(item.visibleForRoles) ? item.visibleForRoles : ["coach", "teamAdmin", "clubAdmin", "admin"],
+    ownerUserId: item.ownerUserId ?? "",
+    visibility: item.visibility ?? "",
     uploadedByUserId: item.uploadedByUserId ?? "",
     createdAt: item.createdAt ?? now(),
     updatedAt: item.updatedAt ?? now(),
@@ -1021,6 +1030,10 @@ export const clearCachedAuthUser = (userId: string): void => {
 
 export const clearCachedUserData = (userId: string): void => {
   removeStorage(dataKey(userId));
+};
+
+export const clearProtectedCacheDirectory = (): void => {
+  for (const key of protectedDirectoryKeys) removeStorage(key);
 };
 
 const isClub = (value: unknown): value is Club => {
@@ -2194,8 +2207,12 @@ const bindDataToUser = (data: PaddleMotionData, authUser: AuthUser): PaddleMotio
 };
 
 export const loadData = (userId: string): PaddleMotionData => {
+  if (isLocalFirstCacheBlocked(userId)) throw new Error("Lokale Cache-Sitzung ist abgemeldet.");
   const authUser = getAuthUser(userId);
-  const storedData = parseStoredData(readStorage(dataKey(userId)));
+  const record = parseStoredData(readStorage(dataKey(userId))) as { generation?: string; data?: unknown } | null;
+  const generation = getLocalFirstCacheGeneration(userId);
+  const storedData = record?.generation === generation ? record?.data
+    : record && typeof record === "object" && !("generation" in record) && mayReadLegacyLocalFirstCache(userId) ? record : null;
 
   if (isV05Data(storedData)) {
     const normalizedData = bindDataToUser(storedData, authUser);
@@ -2209,9 +2226,18 @@ export const loadData = (userId: string): PaddleMotionData => {
 };
 
 export const saveData = (userId: string, data: PaddleMotionData): void => {
+  const generation = getLocalFirstCacheGeneration(userId);
+  if (!generation || isLocalFirstCacheBlocked(userId)) return;
   const normalized = bindDataToUser(data, getAuthUser(userId));
-  writeStorage(dataKey(userId), JSON.stringify(normalized));
+  if (getLocalFirstCacheGeneration(userId) !== generation) return;
+  const serialized = JSON.stringify({ generation, data: normalized });
+  writeStorage(dataKey(userId), serialized);
+  if (getLocalFirstCacheGeneration(userId) !== generation) {
+    // Never delete a replacement already written by a fresh session.
+    if (readStorage(dataKey(userId)) === serialized) removeStorage(dataKey(userId));
+    return;
+  }
   void writeLocalFirstCache(userId, normalized).catch(() => {
-    // IndexedDB is an optimization. LocalStorage remains the synchronous startup cache.
+    // A denied IndexedDB operation must not repopulate the revoked cache.
   });
 };

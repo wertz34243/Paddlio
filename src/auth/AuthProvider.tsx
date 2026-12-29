@@ -4,7 +4,7 @@ import type { AuthChangeEvent, Session, User as SupabaseUser } from "@supabase/s
 import { supabase, getSupabaseClient } from "../lib/supabase";
 import { getSupabaseConfigMessage, isSupabaseConfigured } from "../lib/supabaseConfig";
 import { isDevelopmentEnvironment } from "../lib/appEnvironment";
-import { PROFILE_SYNC_RETRY_MESSAGE } from "./authMessages";
+import { PROFILE_SYNC_RETRY_MESSAGE, registrationClosedMessage } from "./authMessages";
 import { isAtLeastAge } from "../domain/registrationAge";
 import { PASSWORD_REQUIREMENTS_TEXT, passwordMeetsRequirements } from "../domain/passwordPolicy";
 import {
@@ -12,6 +12,7 @@ import {
   cacheCloudClubRequests,
   cacheCloudClubs,
   cacheCloudTrainerRequests,
+  clearProtectedCacheDirectory,
   clearCachedAuthUser,
   clearCachedUserData,
   clearSession,
@@ -52,8 +53,9 @@ import {
 import { listCloudBetaFeedback, listCloudBetaTesters } from "../services/betaService";
 import { listCloudMaterials } from "../services/materialService";
 import { getSyncQueueStats } from "../services/syncService";
-import { getOfflineQueueDiagnostics, setOfflineQueueUser } from "../services/offlineQueueService";
+import { assertLogoutQueueEmpty, getOfflineQueueDiagnostics, purgeDeletedAccountQueue, setOfflineQueueUser } from "../services/offlineQueueService";
 import { cloudValueOrCached, didCloudReadFail, mapCloudRead, markCloudReadFailed, selectRefreshBootstrapData, shouldApplyCloudRefresh } from "../services/cloudReadState";
+import { attachLocalFirstCache, getLocalFirstCacheGeneration, forgetLocalFirstCacheSession, isLocalFirstCacheGuardKey, purgeLocalFirstCache, resumeLocalFirstCache } from "../services/localFirstCacheService";
 import { backgroundSyncEngine } from "../services/backgroundSyncService";
 import { classifyOptionalSyncError, classifySyncError, getFailedSyncMessage, getSyncErrorMessage, resolveCloudConnectionState, type SyncErrorCategory } from "../services/syncStatus";
 import { listCloudNotifications } from "../services/notificationService";
@@ -118,7 +120,7 @@ type AuthContextValue = {
   profileSyncDiagnostics: ProfileSyncDiagnostics;
   signIn: (input: LoginInput, captchaToken?: string) => Promise<CloudAuthResult>;
   signUp: (input: RegisterInput, captchaToken?: string) => Promise<CloudAuthResult>;
-  signOut: () => Promise<void>;
+  signOut: (accountDeleted?: boolean) => Promise<void>;
   resetPassword: (email: string, captchaToken?: string) => Promise<CloudAuthResult>;
   updatePassword: (password: string) => Promise<CloudAuthResult>;
   cancelPasswordRecovery: () => Promise<void>;
@@ -598,6 +600,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const syncRunningRef = useRef(false);
   const latestSyncDataRef = useRef<PaddleMotionData | null>(null);
   const refreshGenerationRef = useRef(0);
+  const signingOutRef = useRef(false);
+  const signingInRef = useRef(false);
+  const authUserIdRef = useRef<string | null>(null);
+  const sessionId = (session: Session | null) => {
+    try { return String(JSON.parse(atob(session!.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).session_id ?? ""); }
+    catch { return ""; }
+  };
+  const clearPrivateView = () => {
+    ++refreshGenerationRef.current;
+    if (syncTimeoutRef.current) window.clearTimeout(syncTimeoutRef.current);
+    syncTimeoutRef.current = null;
+    latestSyncDataRef.current = null;
+    clearProtectedCacheDirectory();
+    setOfflineQueueUser(null);
+    setSession(null);
+    setCurrentUser(null);
+    setProfile(null);
+    setClub(null);
+    setDataState(null);
+  };
   const cloudRefreshRunningRef = useRef(false);
   const cloudRefreshQueuedRef = useRef(false);
   const dataRevisionRef = useRef(0);
@@ -608,7 +630,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setPasswordRecovery(false);
     setCloudStatus(isSupabaseConfigured ? "connected" : "disabled");
-    setCloudMessage("E-Mail-Adresse bestätigt. Du kannst dich jetzt anmelden.");
+    setCloudMessage("Bestätigungslink geöffnet. Bitte melde dich an; erst die erfolgreiche Anmeldung bestätigt den Zugang.");
     clearAuthUrlParameters();
     if (supabase) await supabase.auth.signOut();
     clearSession();
@@ -620,6 +642,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshCloudData = async () => {
+    if (signingOutRef.current) return;
     if (cloudRefreshRunningRef.current) {
       cloudRefreshQueuedRef.current = true;
       return;
@@ -642,6 +665,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cloudRefreshRunningRef.current = false;
       throw error;
     }
+    if (refreshGeneration !== refreshGenerationRef.current || signingOutRef.current) {
+      cloudRefreshRunningRef.current = false;
+      return;
+    }
     if (!activeSession?.user) {
       setOfflineQueueUser(null);
       setSession(null);
@@ -653,7 +680,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    let cacheGeneration: string | null = null;
+    const refreshStillCurrent = () => refreshGeneration === refreshGenerationRef.current
+      && !signingOutRef.current && Boolean(cacheGeneration) && getLocalFirstCacheGeneration(activeSession!.user.id) === cacheGeneration;
     try {
+      authUserIdRef.current = activeSession.user.id;
+      if (!(await attachLocalFirstCache(activeSession.user.id, sessionId(activeSession)))) {
+        if (refreshGeneration === refreshGenerationRef.current) {
+          clearPrivateView();
+          setCloudMessage("Lokale Sitzung gesperrt. Bitte erneut anmelden.");
+        }
+        return;
+      }
+      cacheGeneration = getLocalFirstCacheGeneration(activeSession.user.id);
+      if (!refreshStillCurrent()) return;
       setOfflineQueueUser(activeSession.user.id);
       optionalCloudErrorCount = 0;
       optionalCloudErrorCategories = new Set<SyncErrorCategory>();
@@ -706,7 +746,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         nextProfile = createFallbackProfile(activeSession.user);
         setCloudMessage("");
       }
-      if (refreshGeneration !== refreshGenerationRef.current) return;
+      if (!refreshStillCurrent()) return;
       if (!shouldApplyCloudRefresh(dataRevision, dataRevisionRef.current)) {
         cloudRefreshQueuedRef.current = true;
         return;
@@ -746,6 +786,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const groupMembers = await loadOptionalCloudData("group_members lesen", listCloudGroupMembers, []);
       cacheCloudTrainerRequests(requests);
       cacheCloudClubRequests(clubRequests);
+      if (!refreshStillCurrent()) return;
       const cachedBeforeMerge = loadData(activeSession.user.id);
       const migratedCount = navigator.onLine
         ? await loadOptionalCloudData("lokale Daten migrieren", () => migrateLocalDataToCloud(activeSession.user.id, cachedBeforeMerge, nextProfile, nextProfile.club_id ?? undefined), 0)
@@ -791,6 +832,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cloudRefreshQueuedRef.current = true;
         return;
       }
+      if (!refreshStillCurrent()) return;
       const nextData = mergeCloudData(activeSession.user.id, nextProfile, clubs, allProfiles.length > 0 ? allProfiles : [nextProfile], groups, groupMembers, cloudImportedMembers, {
         plan: cloudPlan,
         trainingFeedback: cloudFeedback,
@@ -811,7 +853,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const queueStats = getSyncQueueStats();
       const pendingCount = queueStats.pending;
-      if (refreshGeneration !== refreshGenerationRef.current) return;
+      if (!refreshStillCurrent()) return;
       setProfile(nextProfile);
       setClub(clubs.find((item) => item.clubId === nextProfile.club_id) ?? null);
       setDataState(nextData);
@@ -926,7 +968,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           if (!supabase) return;
           const latestSession = (await supabase.auth.getSession()).data.session;
-          if (latestSession?.user.id !== activeSession.user.id || refreshGeneration !== refreshGenerationRef.current) return;
+          if (latestSession?.user.id !== activeSession.user.id || !refreshStillCurrent()) return;
           if (!shouldApplyCloudRefresh(dataRevision, dataRevisionRef.current)) {
             void refreshCloudData();
             return;
@@ -1045,6 +1087,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })();
       }, 0);
     } catch (error) {
+      if (!refreshStillCurrent()) return;
       logCloudError("Login-Synchronisation", error);
       const category = classifySyncError("Login-Synchronisation", error);
       setCloudMessage(getSyncErrorMessage([category]));
@@ -1082,6 +1125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
     const { data: listener } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, nextSession) => {
+      if (signingOutRef.current || signingInRef.current) return;
       if (event === "PASSWORD_RECOVERY") {
         if (typeof window !== "undefined") {
           window.sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, "active");
@@ -1098,21 +1142,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setSession(nextSession);
-      setCurrentUser(nextSession?.user ?? null);
-      setOfflineQueueUser(nextSession?.user.id ?? null);
-      void refreshCloudData();
+      const nextId = nextSession?.user.id ?? null;
+      if (authUserIdRef.current && authUserIdRef.current !== nextId) {
+        forgetLocalFirstCacheSession(authUserIdRef.current);
+        clearPrivateView();
+      }
+      authUserIdRef.current = nextId;
+      window.setTimeout(() => void refreshCloudData(), 0);
     });
     if (startsInEmailConfirmationFlow) {
       void finishEmailConfirmationFlow();
     } else if (typeof window !== "undefined" && window.sessionStorage.getItem(EMAIL_CONFIRMATION_STORAGE_KEY) === "done") {
       window.sessionStorage.removeItem(EMAIL_CONFIRMATION_STORAGE_KEY);
-      setCloudMessage("E-Mail-Adresse bestätigt. Du kannst dich jetzt anmelden.");
+      setCloudMessage("Bestätigungslink geöffnet. Bitte melde dich an; erst die erfolgreiche Anmeldung bestätigt den Zugang.");
       void refreshCloudData();
     } else {
       void refreshCloudData();
     }
-    return () => listener.subscription.unsubscribe();
+    const onGuardChanged = (event: StorageEvent) => {
+      const id = authUserIdRef.current;
+      if (id && isLocalFirstCacheGuardKey(event.key, id) && !getLocalFirstCacheGeneration(id)) {
+        forgetLocalFirstCacheSession(id);
+        clearPrivateView();
+        setCloudMessage("Sitzung in einem anderen Fenster beendet. Bitte erneut anmelden.");
+      }
+    };
+    window.addEventListener("storage", onGuardChanged);
+    return () => { listener.subscription.unsubscribe(); window.removeEventListener("storage", onGuardChanged); };
   }, []);
 
   useEffect(() => {
@@ -1164,6 +1220,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const scheduleCloudSnapshotSync = (next: PaddleMotionData, activeProfile: CloudProfile) => {
+    const generation = getLocalFirstCacheGeneration(activeProfile.id);
+    if (!generation) return;
+    const stillCurrent = () => getLocalFirstCacheGeneration(activeProfile.id) === generation;
     latestSyncDataRef.current = next;
     if (syncTimeoutRef.current) window.clearTimeout(syncTimeoutRef.current);
 
@@ -1174,13 +1233,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCloudMessage("Änderungen lokal gespeichert. Cloud-Sync wird vorbereitet.");
 
     syncTimeoutRef.current = window.setTimeout(() => {
-      if (syncRunningRef.current || !latestSyncDataRef.current) return;
+      if (!stillCurrent() || syncRunningRef.current || !latestSyncDataRef.current) return;
       const snapshot = latestSyncDataRef.current;
       latestSyncDataRef.current = null;
       syncRunningRef.current = true;
 
       void syncDataSnapshotToCloud(snapshot, activeProfile, activeProfile.club_id ?? undefined)
         .then((count) => {
+          if (!stillCurrent()) return;
           const nextStats = getSyncQueueStats();
           const nextPending = nextStats.pending;
           setPendingSyncCount(nextPending);
@@ -1193,6 +1253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .catch((error) => {
           logCloudError("Änderungen speichern", error);
           const category = classifySyncError("Planungsdaten speichern", error);
+          if (!stillCurrent()) return;
           const nextStats = getSyncQueueStats();
           const nextPending = nextStats.pending;
           setPendingSyncCount(nextPending);
@@ -1202,7 +1263,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .finally(() => {
           syncRunningRef.current = false;
-          if (latestSyncDataRef.current && profile) scheduleCloudSnapshotSync(latestSyncDataRef.current, profile);
+          if (stillCurrent() && latestSyncDataRef.current) scheduleCloudSnapshotSync(latestSyncDataRef.current, activeProfile);
         });
     }, 900);
   };
@@ -1247,13 +1308,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (captchaRequired(captchaToken)) return { ok: false, message: CAPTCHA_MESSAGE };
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: getSupabaseConfigMessage() };
-    const { error } = await client.auth.signInWithPassword({ email: input.email.trim().toLowerCase(), password: input.password, options: { captchaToken } });
+    signingInRef.current = true;
+    try {
+    const { data: authResult, error } = await client.auth.signInWithPassword({ email: input.email.trim().toLowerCase(), password: input.password, options: { captchaToken } });
     if (error) return { ok: false, message: isCaptchaError(error) ? CAPTCHA_MESSAGE : "E-Mail oder Passwort ist nicht korrekt." };
+    if (authResult.user && authResult.session) {
+      clearPrivateView();
+      authUserIdRef.current = authResult.user.id;
+      await resumeLocalFirstCache(authResult.user.id, sessionId(authResult.session));
+    }
     await refreshCloudData();
     return { ok: true };
+    } catch { return { ok: false, message: "Lokale Sitzung konnte nicht sicher gestartet werden." }; }
+    finally { signingInRef.current = false; }
   };
 
   const signUp = async (input: RegisterInput, captchaToken?: string): Promise<CloudAuthResult> => {
+    if (input.suggestClub || (!input.clubId.trim() && input.club.trim())) return { ok: false, message: "Vereinsvorschläge werden separat über support@paddlio.de geprüft. Bitte wähle einen vorhandenen Verein oder registriere dich bewusst ohne Vereinsbeitritt." };
     if (captchaRequired(captchaToken)) return { ok: false, message: CAPTCHA_MESSAGE };
     const client = getSupabaseClient();
     if (!client) return { ok: false, message: getSupabaseConfigMessage() };
@@ -1287,11 +1358,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      const closedMessage = registrationClosedMessage(error);
+      if (closedMessage) return { ok: false, message: closedMessage };
       logCloudError("Registrierung", error);
-      return { ok: false, message: "Das Konto konnte gerade nicht erstellt werden. Bitte versuche es später erneut." };
+      return { ok: false, message: "Das Konto konnte nicht vollständig erstellt werden. Auch der Vereinsbeitritt ist nicht bestätigt. Bitte prüfe deine Angaben und versuche es später erneut." };
     }
     if (result.session?.user) {
       try {
+        await resumeLocalFirstCache(result.session.user.id, sessionId(result.session));
         await ensureCloudProfile(result.session.user);
       } catch (error) {
         console.info("Profil wird durch den Auth-Trigger oder beim nächsten Login automatisch erstellt.", error);
@@ -1306,19 +1380,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   };
 
-  const signOut = async () => {
-    unsubscribeAll();
-    const signedOutUserId = currentUser?.id;
-    if (supabase) await supabase.auth.signOut();
-    clearSession();
-    if (signedOutUserId) {
-      clearCachedAuthUser(signedOutUserId);
-      clearCachedUserData(signedOutUserId);
+  const signOut = async (accountDeleted = false) => {
+    if (!accountDeleted && (getSyncQueueStats().total > 0 || latestSyncDataRef.current || syncRunningRef.current)) {
+      throw new Error("Es gibt noch nicht synchronisierte Änderungen. Bitte synchronisiere oder kläre sie vor dem Logout; es wird nichts gelöscht.");
     }
-    setSession(null);
-    setCurrentUser(null);
-    setProfile(null);
-    setDataState(null);
+    const signedOutUserId = currentUser?.id;
+    if (!accountDeleted && signedOutUserId) assertLogoutQueueEmpty(signedOutUserId);
+    signingOutRef.current = true;
+    ++refreshGenerationRef.current;
+    cloudRefreshQueuedRef.current = false;
+    if (syncTimeoutRef.current) window.clearTimeout(syncTimeoutRef.current);
+    syncTimeoutRef.current = null;
+    latestSyncDataRef.current = null;
+    unsubscribeAll();
+    const purge = (signedOutUserId ? purgeLocalFirstCache(signedOutUserId) : Promise.resolve()).then(() => null, (error: unknown) => error);
+    try {
+      if (supabase) await supabase.auth.signOut();
+      setOfflineQueueUser(null);
+      clearProtectedCacheDirectory();
+      clearSession();
+      if (signedOutUserId) {
+        clearCachedAuthUser(signedOutUserId);
+        clearCachedUserData(signedOutUserId);
+        if (accountDeleted) purgeDeletedAccountQueue(signedOutUserId);
+      }
+      setSession(null);
+      setCurrentUser(null);
+      setProfile(null);
+      setDataState(null);
+      const purgeError = await purge;
+      if (purgeError) throw new Error("Lokale Cache-Loeschung konnte nicht bestaetigt werden. Bitte Browserdaten pruefen.");
+    } finally { signingOutRef.current = false; }
   };
 
   const resetPassword = async (email: string, captchaToken?: string): Promise<CloudAuthResult> => {
@@ -1449,4 +1541,3 @@ export const useAuth = (): AuthContextValue => {
   }
   return context;
 };
-

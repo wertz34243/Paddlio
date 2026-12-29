@@ -6,10 +6,12 @@ import { type LoginInput, type RegisterInput } from "../data/storage";
 import type { CloudAuthResult } from "../auth/AuthProvider";
 import { isUserVisibleLoginMessage } from "../auth/authMessages";
 import { resolveRegistrationClubSelection } from "../auth/registrationClubs";
+import { registrationConfirmationError } from "../auth/registrationConfirmation";
 import { listRegistrationClubs, type RegistrationClub } from "../services/registrationClubService";
 import { PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS_TEXT } from "../domain/passwordPolicy";
 
 type AuthMode = "login" | "register";
+const initialConfirmationError = typeof window === "undefined" ? "" : registrationConfirmationError(window.location.search, window.location.hash);
 
 type AuthViewProps = {
   onLogin: (input: LoginInput, captchaToken?: string) => Promise<CloudAuthResult>;
@@ -23,8 +25,7 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
   const [mode, setMode] = useState<AuthMode>("login");
   const [clubs, setClubs] = useState<RegistrationClub[]>([]);
   const [clubListStatus, setClubListStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [suggestClub, setSuggestClub] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialConfirmationError);
   const [messageOk, setMessageOk] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
@@ -88,13 +89,10 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email") ?? "");
-    const selectedClub = resolveRegistrationClubSelection(
-      clubs,
-      suggestClub ? "" : String(formData.get("clubId") ?? ""),
-      String(formData.get("club") ?? ""),
-    );
-    if (!suggestClub && (clubListStatus !== "ready" || !selectedClub.isCanonicalCloudClub)) {
-      setMessage("Bitte wähle einen Verein aus der aktuell geladenen Liste oder schlage einen Verein vor.");
+    const selectedId = String(formData.get("clubId") ?? "");
+    const selectedClub = resolveRegistrationClubSelection(clubs, selectedId);
+    if (selectedId && (clubListStatus !== "ready" || !selectedClub.isCanonicalCloudClub)) {
+      setMessage("Bitte wähle einen Verein aus der aktuell geladenen Liste oder registriere dich ohne Vereinsbeitritt.");
       setMessageOk(false);
       return;
     }
@@ -105,9 +103,9 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
       email,
       password: String(formData.get("password") ?? ""),
       passwordRepeat: String(formData.get("passwordRepeat") ?? ""),
-      clubId: suggestClub ? "" : selectedClub.clubId,
+      clubId: selectedClub.clubId,
       club: selectedClub.club,
-      suggestClub,
+      suggestClub: false,
       privacyAccepted: formData.get("privacyAccepted") === "on",
     }, token));
 
@@ -239,39 +237,22 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
               <input name="birthDate" type="date" autoComplete="bday" required />
               <small className="card-note">Die selbstständige Registrierung ist ab 16 Jahren möglich.</small>
             </label>
-            <div className="choice-group">
-              <span>Verein</span>
-              <div className="auth-tabs">
-                <button className={!suggestClub ? "active" : ""} type="button" onClick={() => setSuggestClub(false)}>
-                  Verein auswählen
-                </button>
-                <button className={suggestClub ? "active" : ""} type="button" onClick={() => setSuggestClub(true)}>
-                  Verein vorschlagen
-                </button>
-              </div>
-            </div>
-            {suggestClub ? (
-              <label>
-                Vereinsname
-                <input name="club" autoComplete="organization" required placeholder="z. B. Mülheimer Kanu Club" />
-              </label>
-            ) : (
               <label>
                 Verein
                 {clubListStatus === "loading" ? <span role="status">Vereine werden geladen.</span> : null}
-                {clubListStatus === "error" ? <span role="alert">Die Vereinsliste konnte nicht geladen werden. Bitte versuche es später erneut oder schlage einen Verein vor.</span> : null}
-                {clubListStatus === "ready" && clubs.length === 0 ? <span role="status">Keine Vereine verfügbar. Du kannst einen Verein vorschlagen.</span> : null}
-                <select name="clubId" required disabled={clubListStatus !== "ready" || clubs.length === 0}>
-                  <option value="">Bitte wählen</option>
+                {clubListStatus === "error" ? <span role="alert">Die Vereinsliste konnte nicht geladen werden. Bitte versuche es später erneut. Eine Registrierung ohne Vereinsbeitritt ist weiterhin möglich.</span> : null}
+                {clubListStatus === "ready" && clubs.length === 0 ? <span role="status">Aktuell sind keine Vereine in der Liste verfügbar.</span> : null}
+                <span>Die Vereinsauswahl ist ein Beitrittswunsch. Nach der E-Mail-Bestätigung wird eine Anfrage angelegt. Vereinsrechte erhältst du erst nach Freigabe.</span>
+                <select name="clubId" disabled={clubListStatus !== "ready" || clubs.length === 0}>
+                  <option value="">Ohne Vereinsbeitritt registrieren</option>
                   {clubs.map((club) => (
                     <option key={club.clubId} value={club.clubId}>
                       {club.name}
                     </option>
                   ))}
                 </select>
-                {clubs.length === 0 ? <small className="card-note">Noch kein offizieller Verein vorhanden. Bitte Verein vorschlagen.</small> : null}
               </label>
-            )}
+              <p className="card-note">Dein Verein fehlt? <a href="mailto:support@paddlio.de?subject=Vereinsvorschlag">Vereinsvorschlag per E-Mail</a>. Wenn du direkt bei der Registrierung einen Beitritt beantragen möchtest, warte auf die Aufnahme in die Liste. Alternativ registriere dich jetzt bewusst ohne Vereinsbeitritt. Ein Vereinsvorschlag ist kein Beitrittsantrag.</p>
             <div className="form-grid">
               <label>
                 Passwort

@@ -107,6 +107,8 @@ const fromClubDocument = (row: any): ClubDocument => ({
   fileUrl: row.file_path ?? "",
   mimeType: row.mime_type ?? "",
   visibleForRoles: row.visible_for_roles ?? [],
+  ownerUserId: row.owner_id ?? "",
+  visibility: row.visibility ?? "",
   uploadedByUserId: row.created_by ?? "",
   createdAt: row.created_at,
   updatedAt: row.updated_at,

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { enqueueOfflineChange, getTrainingConflicts, readOfflineQueue, setOfflineQueueUser } from './offlineQueueService';
+vi.mock('./localFirstCacheService', () => ({getLocalFirstCacheGeneration: () => 'test-generation'}));
 vi.mock('../lib/supabase', () => ({getSupabaseClient: () => null}));
 beforeEach(() => {
  const store = new Map<string,string>();

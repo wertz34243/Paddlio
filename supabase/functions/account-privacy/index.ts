@@ -8,6 +8,7 @@ type ExportSpec = { table: string; filters: string[]; select?: string };
 const exportSpecs: ExportSpec[] = [
   { table: "profiles", filters: ["id"] },
   { table: "club_requests", filters: ["requested_by"] },
+  { table: "club_join_requests_500", filters: ["user_id"], select: "id,user_id,club_id,status,created_at,reviewed_at" },
   { table: "trainer_requests", filters: ["user_id", "reviewed_by"] },
   { table: "club_memberships", filters: ["user_id"] },
   { table: "group_memberships", filters: ["user_id"] },
@@ -96,6 +97,40 @@ function redactOtherIdentities(value: unknown, userId: string): unknown {
   ]));
 }
 
+const EXPORT_PAGE_SIZE = 200;
+
+type ExportRow = Record<string, unknown> & { id: string };
+type ExportPage = { data: unknown; count: number | null; error: { code?: string } | null };
+
+// Every current export table has a single, unique, non-null text or UUID id primary key.
+async function collectExportPages(fetchPage: (offset: number, last: number) => PromiseLike<ExportPage>): Promise<ExportRow[]> {
+  const rows: ExportRow[] = [];
+  const seen = new Set<string>();
+  let expectedCount: number | null = null;
+  for (;;) {
+    const page = await fetchPage(rows.length, rows.length + EXPORT_PAGE_SIZE - 1);
+    if (page.error) throw new Error(page.error.code ?? "export_page_failed");
+    if (!Array.isArray(page.data) || page.count === null || !Number.isSafeInteger(page.count) || page.count < 0) {
+      throw new Error("export_invalid_page");
+    }
+    if (expectedCount === null) expectedCount = page.count;
+    if (expectedCount !== page.count || page.data.length > EXPORT_PAGE_SIZE ||
+        rows.length + page.data.length > expectedCount) {
+      throw new Error("export_changed_during_read");
+    }
+    for (const row of page.data) {
+      if (!row || typeof row !== "object" || typeof row.id !== "string" || seen.has(row.id)) {
+        throw new Error("export_invalid_or_duplicate_id");
+      }
+      seen.add(row.id);
+      rows.push(row as ExportRow);
+    }
+    if (rows.length === expectedCount) return rows;
+    if (page.data.length === 0) throw new Error("export_incomplete");
+  }
+}
+
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
@@ -130,16 +165,28 @@ Deno.serve(async (req: Request) => {
   if (payload.action === "export") {
     const datasets: Record<string, unknown> = {};
     for (const spec of exportSpecs) {
-      const { data, error } = await admin.from(spec.table).select(spec.select ?? "*").or(scopeFilter(spec.filters, user.id));
-      if (error) {
-        console.error("account_privacy_export_failed", { table: spec.table, code: error.code });
+      try {
+        const data = await collectExportPages((offset, last) =>
+          admin.from(spec.table).select(spec.select ?? "*", { count: "exact" })
+            .or(scopeFilter(spec.filters, user.id)).order("id", { ascending: true }).range(offset, last));
+        datasets[spec.table] = redactOtherIdentities(data, user.id);
+      } catch (failure) {
+        const code = failure instanceof Error && /^(export_[a-z_]+|[A-Z0-9]{5,12})$/.test(failure.message) ? failure.message : "export_page_failed";
+        console.error("account_privacy_export_failed", { table: spec.table, code });
         return response(origin, {
           error: "export_failed",
-          ...(canSeeDevelopmentDiagnostics ? { diagnostic: { table: spec.table, code: error.code } } : {}),
+          ...(canSeeDevelopmentDiagnostics ? { diagnostic: { table: spec.table, code } } : {}),
         }, 500);
       }
-      datasets[spec.table] = redactOtherIdentities(data ?? [], user.id);
     }
+    // No target identifier is accepted from the request body. Only the verified Auth account.
+    const { data: privateData, error: privateError } = await admin.rpc("paddlio_account_export_private_500", { target_user_id: user.id });
+    if (privateError || !privateData || !Array.isArray(privateData.registration_club_intents_500) || !Array.isArray(privateData.staff_assignments_500)) {
+      console.error("account_privacy_export_failed", { table: "private_account_export", code: privateError?.code });
+      return response(origin, { error: "export_failed" }, 500);
+    }
+    datasets.registration_club_intents_500 = privateData.registration_club_intents_500;
+    datasets.staff_assignments_500 = privateData.staff_assignments_500;
     return response(origin, {
       export: {
         schemaVersion: 1,

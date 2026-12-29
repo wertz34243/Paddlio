@@ -8,6 +8,7 @@ import type {
   TrainingAttendance,
 } from "../domain/types";
 import { getSupabaseClient } from "../lib/supabase";
+import { captureOfflineQueueLease, assertOfflineQueueLease } from "./offlineQueueService";
 import { enqueueSyncChange } from "./syncService";
 import { sanitizeCloudPayload } from "./cloudIds";
 import { runCloudWrite } from "./cloudWriteService";
@@ -223,16 +224,17 @@ export const upsertCloudTask = (item: TeamTask) => upsertTable("tasks", toTask(i
 export const upsertCloudTaskAssignment = (item: TeamTaskAssignment) => upsertTable("task_assignments", toAssignment(item));
 export const upsertCloudTrainingAttendance = (item: TrainingAttendance) => upsertTable("training_attendance", toAttendance(item));
 export const deleteCloudTrainingAttendance = async (trainingId: string, answers: TrainingAttendance[]): Promise<void> => {
+  const lease = captureOfflineQueueLease();
   const client = getSupabaseClient();
   if (!client || !navigator.onLine) {
-    answers.forEach((answer) => enqueueSyncChange({ tableName: "training_attendance", action: "delete", payload: { id: answer.id } }));
+    assertOfflineQueueLease(lease); answers.forEach((answer) => enqueueSyncChange({ tableName: "training_attendance", action: "delete", payload: { id: answer.id } }));
     return;
   }
 
   const { error } = await (client.from("training_attendance") as any).delete().eq("training_id", trainingId);
   if (error) {
     if (classifySyncWriteError(error) === "retryable") {
-      answers.forEach((answer) => enqueueSyncChange({ tableName: "training_attendance", action: "delete", payload: { id: answer.id } }));
+      assertOfflineQueueLease(lease); answers.forEach((answer) => enqueueSyncChange({ tableName: "training_attendance", action: "delete", payload: { id: answer.id } }));
     }
     throw error;
   }

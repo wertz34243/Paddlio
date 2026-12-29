@@ -20,7 +20,7 @@ vi.mock("../services/trainingConflictService", async (original) => ({
 }));
 vi.mock("../services/competitionService", () => ({ upsertCloudCompetition: vi.fn() }));
 vi.mock("../services/resultsReadinessService", () => ({ calculatePersonalBests: () => [] }));
-vi.mock("../services/localFirstCacheService", () => ({ writeLocalFirstCache: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../services/localFirstCacheService", () => ({ writeLocalFirstCache: vi.fn().mockResolvedValue(undefined), isLocalFirstCacheBlocked: vi.fn().mockReturnValue(false), getLocalFirstCacheGeneration: vi.fn().mockReturnValue("test-generation"), mayReadLegacyLocalFirstCache: vi.fn().mockReturnValue(true) }));
 
 const coach = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const athlete = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

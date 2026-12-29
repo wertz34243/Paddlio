@@ -7,6 +7,14 @@ export type CloudTrainerRequest = Database["public"]["Tables"]["trainer_requests
 export type CloudTrainingGroup = Database["public"]["Tables"]["training_groups"]["Row"];
 export type CloudGroupMember = Database["public"]["Tables"]["group_members"]["Row"];
 
+// The legacy table declarations lack Supabase's generated relationship metadata.
+// Keep this RPC boundary typed without weakening every table/client declaration.
+type MembershipFunctions = Database["public"]["Functions"];
+const membershipRpc = (client: NonNullable<ReturnType<typeof getSupabaseClient>>) =>
+  client.rpc.bind(client) as <N extends keyof MembershipFunctions>(
+    name: N, args: MembershipFunctions[N]["Args"],
+  ) => PromiseLike<{ data: MembershipFunctions[N]["Returns"] | null; error: unknown }>;
+
 export const listCloudTrainerRequests = async (): Promise<CloudTrainerRequest[]> => {
   const client = getSupabaseClient();
   if (!client) return [];
@@ -48,14 +56,16 @@ export const listCloudTrainingGroups = async (): Promise<CloudTrainingGroup[]> =
   return groups.filter((group) => group.status !== "inactive");
 };
 
-export const upsertCloudTrainingGroup = async (input: Database["public"]["Tables"]["training_groups"]["Insert"] & { id?: string }): Promise<CloudTrainingGroup | null> => {
+export const upsertCloudTrainingGroup = async (input: Database["public"]["Tables"]["training_groups"]["Insert"] & { id?: string }, athleteIds: string[]): Promise<CloudTrainingGroup | null> => {
   const client = getSupabaseClient();
   if (!client) return null;
 
-  const { data, error } = await (client.from("training_groups") as any)
-    .upsert(input, { onConflict: "id" })
-    .select("*")
-    .maybeSingle();
+  // Descriptive edits must never assign a trainer. Assignment is a separate,
+  // server-authorized operation; omit legacy coach_id even if a caller sends it.
+  const { id, coach_id: _legacyCoachId, ...details } = input;
+  const { data, error } = await membershipRpc(client)("paddlio_save_group_500", {
+    target_group: id ?? null, details, athlete_ids: [...new Set(athleteIds)],
+  });
   if (error) throw error;
   return data;
 };
@@ -64,7 +74,9 @@ export const setCloudTrainingGroupStatus = async (id: string, status: "active" |
   const client = getSupabaseClient();
   if (!client) return;
 
-  const { error } = await (client.from("training_groups") as any).update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  const { error } = await membershipRpc(client)("paddlio_save_group_500", {
+    target_group: id, details: { status }, athlete_ids: [],
+  });
   if (error) throw error;
 };
 
@@ -81,29 +93,9 @@ export const setCloudGroupMembers = async (groupId: string, athleteIds: string[]
   const client = getSupabaseClient();
   if (!client) return;
 
-  const { data: group, error: groupError } = await (client.from("training_groups") as any).select("club_id, coach_id").eq("id", groupId).maybeSingle();
-  if (groupError) throw groupError;
-
-  const { error: deleteError } = await client.from("group_members").delete().eq("group_id", groupId);
-  if (deleteError) throw deleteError;
-
-  const { error: membershipDeleteError } = await client.from("group_memberships").delete().eq("group_id", groupId);
-  if (membershipDeleteError) throw membershipDeleteError;
-
-  const groupMemberships = [
-    ...(group?.coach_id ? [{ group_id: groupId, user_id: group.coach_id, role: "Coach", status: "active" }] : []),
-    ...athleteIds.map((athleteId) => ({ group_id: groupId, user_id: athleteId, role: "Athlete", status: "active" })),
-  ];
-
-  if (groupMemberships.length > 0) {
-    const { error } = await (client.from("group_memberships") as any).upsert(groupMemberships, { onConflict: "group_id,user_id" });
-    if (error) throw error;
-  }
-
-  if (athleteIds.length === 0) return;
-  const { error } = await (client.from("group_members") as any).insert(
-    athleteIds.map((athleteId) => ({ group_id: groupId, athlete_id: athleteId, user_id: athleteId, role: "Athlete", status: "active" })),
-  );
+  const { error } = await membershipRpc(client)("paddlio_set_group_members_500", {
+    target_group: groupId, athlete_ids: [...new Set(athleteIds)],
+  });
   if (error) throw error;
 };
 
@@ -111,21 +103,8 @@ export const setCloudAthleteGroups = async (athleteId: string, groupIds: string[
   const client = getSupabaseClient();
   if (!client) return;
 
-  const { error: deleteError } = await client.from("group_members").delete().eq("athlete_id", athleteId);
-  if (deleteError) throw deleteError;
-
-  const { error: membershipDeleteError } = await client.from("group_memberships").delete().eq("user_id", athleteId);
-  if (membershipDeleteError) throw membershipDeleteError;
-
-  if (groupIds.length === 0) return;
-  const { error: membershipError } = await (client.from("group_memberships") as any).upsert(
-    groupIds.map((groupId) => ({ group_id: groupId, user_id: athleteId, role: "Athlete", status: "active" })),
-    { onConflict: "group_id,user_id" },
-  );
-  if (membershipError) throw membershipError;
-
-  const { error } = await (client.from("group_members") as any).insert(
-    groupIds.map((groupId) => ({ group_id: groupId, athlete_id: athleteId, user_id: athleteId, role: "Athlete", status: "active" })),
-  );
+  const { error } = await membershipRpc(client)("paddlio_set_athlete_groups_500", {
+    target_athlete: athleteId, group_ids: [...new Set(groupIds)],
+  });
   if (error) throw error;
 };

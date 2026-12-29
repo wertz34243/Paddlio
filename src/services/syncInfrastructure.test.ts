@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getLocalFirstCacheGeneration } from "./localFirstCacheService";
 import { getSupabaseClient } from "../lib/supabase";
 import { buildNextDeltaCursor, isAfterDeltaCursor } from "./deltaSyncService";
 import { discardOfflineQueueItem, enqueueOfflineChange, flushOfflineQueue, getOfflineQueueDiagnostics, getOfflineQueueStats, readOfflineQueue, setOfflineQueueUser, writeOfflineQueue } from "./offlineQueueService";
@@ -8,6 +9,7 @@ import { classifySyncWriteError } from "./syncErrorPolicy";
 import { classifyOptionalSyncError } from "./syncStatus";
 import { runCloudWrite } from "./cloudWriteService";
 
+vi.mock("./localFirstCacheService", () => ({getLocalFirstCacheGeneration: vi.fn(() => "test-generation")}));
 vi.mock("../lib/supabase", () => ({ getSupabaseClient: vi.fn() }));
 
 const PLAN_ID = "11111111-1111-4111-8111-111111111111";
@@ -41,6 +43,7 @@ beforeEach(() => {
   });
   vi.stubGlobal("navigator", { onLine: true });
   vi.mocked(getSupabaseClient).mockReset();
+  vi.mocked(getLocalFirstCacheGeneration).mockReturnValue("test-generation");
   setOfflineQueueUser(USER_ID);
   writeOfflineQueue([]);
 });
@@ -259,7 +262,8 @@ describe("offline queue", () => {
     enqueueOfflineChange({ table: "training_plan_items", operation: "upsert", payload: { id: PLAN_ID }, userId: USER_ID });
     setOfflineQueueUser("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     expect(readOfflineQueue()).toEqual([]);
-    setOfflineQueueUser(USER_ID);
+    vi.mocked(getLocalFirstCacheGeneration).mockReturnValue("test-generation");
+  setOfflineQueueUser(USER_ID);
     expect(readOfflineQueue()).toHaveLength(1);
   });
 
@@ -268,7 +272,8 @@ describe("offline queue", () => {
     window.localStorage.setItem("paddlio_sync_queue", JSON.stringify([{
       id: "legacy-unknown", table: "materials", operation: "upsert", payload: { id: PLAN_ID },
     }]));
-    setOfflineQueueUser(USER_ID);
+    vi.mocked(getLocalFirstCacheGeneration).mockReturnValue("test-generation");
+  setOfflineQueueUser(USER_ID);
     expect(readOfflineQueue()).toEqual([]);
     expect(window.localStorage.getItem("paddlio_sync_queue:unscoped")).toContain("legacy-unknown");
   });
@@ -353,4 +358,21 @@ describe("profile sync health", () => {
       message: "Could not find academy_media. Perhaps you meant public.profiles",
     })).toBe("supplemental_sync_error");
   });
+});
+
+// Revocation can happen in another tab without changing this tab's active user ID.
+it("denies stale queue operations and asynchronous fallback after a new login generation", async () => {
+  vi.mocked(getLocalFirstCacheGeneration).mockReturnValue("old-generation");
+  setOfflineQueueUser(USER_ID);
+  vi.mocked(getSupabaseClient).mockReturnValue({ from: vi.fn() } as never);
+  let finish!: (value: { error: Error }) => void;
+  const oldWrite = runCloudWrite("materials", "upsert", { id: PLAN_ID }, () => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(getLocalFirstCacheGeneration).mockReturnValue(null);
+  expect(() => enqueueOfflineChange({table:"materials",operation:"upsert",payload:{id:PLAN_ID}})).toThrow();
+  expect(readOfflineQueue()).toEqual([]);
+  vi.mocked(getLocalFirstCacheGeneration).mockReturnValue("new-generation");
+  setOfflineQueueUser(USER_ID);
+  finish({error:new Error("Failed to fetch")});
+  await expect(oldWrite).rejects.toThrow();
+  expect(readOfflineQueue()).toEqual([]);
 });

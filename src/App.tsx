@@ -322,8 +322,8 @@ function AppContent() {
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
-  const handleLogout = async () => {
-    await signOut();
+  const handleLogout = async (accountDeleted = false) => {
+    await signOut(accountDeleted);
     setActivePage("dashboard");
   };
 

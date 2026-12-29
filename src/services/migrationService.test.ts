@@ -5,6 +5,7 @@ import type {PaddleMotionData,TrainingFeedback} from '../domain/types';
 import type {CloudProfile} from './profileService';
 import {upsertCloudJournalEntry} from './journalService';
 import {upsertCloudCompetition} from './competitionService';
+vi.mock('./localFirstCacheService',()=>({getLocalFirstCacheGeneration:()=> 'test-generation'}));
 vi.mock('./journalService',()=>({upsertCloudJournalEntry:vi.fn().mockResolvedValue(undefined)}));
 vi.mock('./competitionService',()=>({upsertCloudCompetition:vi.fn().mockResolvedValue(undefined)}));
 vi.mock('./resultsReadinessService',()=>({calculatePersonalBests:vi.fn().mockReturnValue([])}));

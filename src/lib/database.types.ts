@@ -10,6 +10,20 @@ export type GoalType = "time" | "count" | "percent" | "text";
 
 export type Database = {
   public: {
+    Functions: {
+      paddlio_save_group_500: {
+        Args: { target_group: string | null; details: Json; athlete_ids: string[] };
+        Returns: Database["public"]["Tables"]["training_groups"]["Row"];
+      };
+      paddlio_set_group_members_500: {
+        Args: { target_group: string; athlete_ids: string[] };
+        Returns: undefined;
+      };
+      paddlio_set_athlete_groups_500: {
+        Args: { target_athlete: string; group_ids: string[] };
+        Returns: undefined;
+      };
+    };
     Tables: {
       profiles: {
         Row: {

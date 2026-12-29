@@ -21,7 +21,7 @@ type SettingsViewProps = {
     profileSyncDiagnostics: ProfileSyncDiagnostics;
   };
   onSave: (settings: Pick<UserProfile, "profileImageDataUrl" | "darkMode" | "measurementUnit" | "language">) => Promise<CloudWriteResult>;
-  onLogout: () => void;
+  onLogout: (accountDeleted?: boolean) => Promise<void>;
 };
 
 const measurementUnits: Array<{ value: MeasurementUnit; label: string }> = [
@@ -48,6 +48,7 @@ export function SettingsView({ user, syncStatus, onSave, onLogout }: SettingsVie
   const [imageError, setImageError] = useState("");
   const [privacyAction, setPrivacyAction] = useState<"" | "export" | "delete">("");
   const [privacyMessage, setPrivacyMessage] = useState("");
+  const [logoutMessage, setLogoutMessage] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
@@ -125,7 +126,7 @@ export function SettingsView({ user, syncStatus, onSave, onLogout }: SettingsVie
     setPrivacyMessage("");
     try {
       await deleteOwnAccount(deleteConfirmation, user.userId);
-      onLogout();
+      await onLogout(true);
     } catch (error) {
       setPrivacyMessage(error instanceof Error ? error.message : "Die Kontolöschung ist fehlgeschlagen.");
       setPrivacyAction("");
@@ -263,9 +264,10 @@ export function SettingsView({ user, syncStatus, onSave, onLogout }: SettingsVie
           </div>
         </div>
         <p className="card-note">Melde dich ab, wenn du Paddlio auf einem geteilten Gerät nutzt.</p>
-        <button className="danger-button" type="button" onClick={onLogout}>
+        <button className="danger-button" type="button" onClick={() => { setLogoutMessage(""); void onLogout().catch((error) => setLogoutMessage(error instanceof Error ? error.message : "Logout fehlgeschlagen.")); }}>
           Logout
         </button>
+        {logoutMessage ? <p className="settings-sync-detail" role="alert">{logoutMessage}</p> : null}
       </section>
     </form>
   );

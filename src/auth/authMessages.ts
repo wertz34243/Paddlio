@@ -1,5 +1,6 @@
 const LOGIN_ALLOWED_MESSAGE_PATTERNS = [
   /E-Mail-Adresse bestätigt/i,
+  /Bestätigungslink geöffnet/i,
   /Bitte melde dich/i,
   /Bestätigungsmail/i,
   /Passwort/i,
@@ -29,3 +30,9 @@ export const isUserVisibleLoginMessage = (value = ""): boolean => {
   if (TECHNICAL_LOGIN_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) return false;
   return LOGIN_ALLOWED_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
 };
+
+export const REGISTRATION_CLOSED_MESSAGE = "Die Registrierung ist derzeit geschlossen. Es wurde kein Konto und kein Vereinsantrag erstellt. Bitte warte auf die Freigabe.";
+
+/** Only the provider's explicit disabled-signup code proves this registration gate. */
+export const registrationClosedMessage = (error: { code?: string } | null | undefined): string | null =>
+  error?.code === "signup_disabled" ? REGISTRATION_CLOSED_MESSAGE : null;

@@ -2,6 +2,7 @@ import { enqueueOfflineChange } from "./offlineQueueService";
 import { writeTrainingConditionally, TrainingConflictError } from "./trainingConflictService";
 import { getSupabaseClient } from "../lib/supabase";
 import type { PlanEntry, TrainingFeedback } from "../domain/types";
+import { captureOfflineQueueLease, assertOfflineQueueLease } from "./offlineQueueService";
 import { enqueueSyncChange } from "./syncService";
 import { sanitizeCloudPayload, toCloudUuid, toCloudUuidOrNull } from "./cloudIds";
 import { getWeekdayFromDate } from "../domain/trainingPlan";
@@ -167,10 +168,11 @@ export const listCloudTraining = async (athleteId: string): Promise<PlanEntry[]>
 };
 
 export const upsertCloudTraining = async (entry: PlanEntry): Promise<void> => {
+  const lease = captureOfflineQueueLease();
   const payload = normalizeTrainingPlanQueuePayload(sanitizeCloudPayload(toCloudTraining(entry)));
   const client = getSupabaseClient();
   if (!client || !navigator.onLine) {
-    enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
+    assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
     return;
   }
   try {
@@ -178,22 +180,23 @@ export const upsertCloudTraining = async (entry: PlanEntry): Promise<void> => {
     entry.cloudUpdatedAt = String(saved.updated_at);
   } catch (error) {
     if (error instanceof TrainingConflictError) {
-      enqueueOfflineChange({ table: "training_plan_items", operation: "upsert", payload, lastErrorCode: error.code, lastError: error.message, conflictServer: error.server });
+      assertOfflineQueueLease(lease); enqueueOfflineChange({ table: "training_plan_items", operation: "upsert", payload, lastErrorCode: error.code, lastError: error.message, conflictServer: error.server });
     } else if (classifySyncWriteError(error) === "retryable") {
-      enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
+      assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_plan_items", action: "upsert", payload });
     }
     throw error;
   }
 };
 
 export const deleteCloudTraining = async (id: string, deletedAt = new Date().toISOString()): Promise<void> => {
+  const lease = captureOfflineQueueLease();
   const cloudId = toCloudUuid(id);
   if (!cloudId) return;
 
   const payload = { id: cloudId, deleted_at: deletedAt, updated_at: deletedAt };
   const client = getSupabaseClient();
   if (!client || !navigator.onLine) {
-    enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
+    assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
     return;
   }
 
@@ -201,10 +204,11 @@ export const deleteCloudTraining = async (id: string, deletedAt = new Date().toI
     .update({ deleted_at: deletedAt, updated_at: deletedAt })
     .eq("id", cloudId);
   if (error && isMissingColumnError(error, "deleted_at")) {
+    assertOfflineQueueLease(lease);
     const fallback = await client.from("training_plan_items").delete().eq("id", cloudId);
     if (fallback.error) {
       if (classifySyncWriteError(fallback.error) === "retryable") {
-        enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
+        assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
       }
       throw fallback.error;
     }
@@ -212,7 +216,7 @@ export const deleteCloudTraining = async (id: string, deletedAt = new Date().toI
   }
   if (error) {
     if (classifySyncWriteError(error) === "retryable") {
-      enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
+      assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_plan_items", action: "update", payload });
     }
     throw error;
   }
@@ -241,10 +245,11 @@ export const toCloudFeedback = (feedback: TrainingFeedback) => ({
 });
 
 export const upsertCloudFeedback = async (feedback: TrainingFeedback): Promise<void> => {
+  const lease = captureOfflineQueueLease();
   const payload = sanitizeCloudPayload(toCloudFeedback(feedback));
   const client = getSupabaseClient();
   if (!client || !navigator.onLine) {
-    enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload });
+    assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload });
     return;
   }
   const { error } = await (client.from("training_feedback") as any).upsert(payload, {
@@ -260,12 +265,13 @@ export const upsertCloudFeedback = async (feedback: TrainingFeedback): Promise<v
       "observation",
       "improvement_point",
     ].reduce((current, column) => omitColumn(current, column), payload);
+    assertOfflineQueueLease(lease);
     const legacyResult = await (client.from("training_feedback") as any).upsert(legacyPayload, {
       onConflict: "training_plan_item_id,athlete_id",
     });
     if (legacyResult.error) {
       if (classifySyncWriteError(legacyResult.error) === "retryable") {
-        enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload: legacyPayload });
+        assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload: legacyPayload });
       }
       throw legacyResult.error;
     }
@@ -273,7 +279,7 @@ export const upsertCloudFeedback = async (feedback: TrainingFeedback): Promise<v
   }
   if (error) {
     if (classifySyncWriteError(error) === "retryable") {
-      enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload });
+      assertOfflineQueueLease(lease); enqueueSyncChange({ tableName: "training_feedback", action: "upsert", payload });
     }
     throw error;
   }
