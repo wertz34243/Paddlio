@@ -1,3 +1,4 @@
+import "./TabletNavigation.css";
 import { APP_SLOGAN, APP_VERSION } from "../../brand";
 import { getDisplayName, getInitials } from "../../domain/profile";
 import type { PageId, User } from "../../domain/types";
@@ -32,6 +33,10 @@ const readablePageLabels: Partial<Record<PageId, string>> = {
   training: "Training-Bereich",
   analysis: "Analyse-Bereich",
   communication: "Team-Bereich",
+  competitions: "Wettkampf",
+  academy: "Akademie",
+  equipment: "Material",
+  club: "Verein",
   more: "Mehr-Bereich",
 };
 
