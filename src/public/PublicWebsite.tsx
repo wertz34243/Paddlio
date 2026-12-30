@@ -3,6 +3,7 @@ import { APP_SLOGAN } from "../brand";
 import { getPublicAppUrl, getPublicRoute, publicHref, PUBLIC_PREVIEW_PREFIX } from "./publicSiteRouting";
 import { KadertestPage } from "./KadertestPage";
 import "./publicWebsite.css";
+import ReadingPreferences from "../components/ReadingPreferences";
 
 type PublicPage = "home" | "features" | "athletes" | "coaches" | "clubs" | "installation" | "help" | "privacy" | "imprint" | "kadertest";
 
@@ -227,6 +228,7 @@ export default function PublicWebsite() {
   return <div className="public-site">
     <a className="public-skip" href="#main">Zum Inhalt springen</a>
     <header className="public-header"><a className="public-brand" href={href("/")} aria-label="Paddlio Startseite"><img src="/brand/paddlio-brand-header.webp" alt="Paddlio" /></a><nav aria-label="Öffentliche Navigation"><a href={href("/funktionen")}>Funktionen</a><a href={href("/installation")}>Installation</a><a href={href("/hilfe")}>Hilfe</a></nav><a className="public-app-link" href={appUrl}>App öffnen</a></header>
+    <div className="public-reading-bar"><ReadingPreferences /></div>
     {content}
     <footer className="public-footer"><div><strong>Paddlio</strong><span>{APP_SLOGAN}</span></div><nav aria-label="Rechtliches"><a href={href("/datenschutz")}>Datenschutz</a><a href={href("/impressum")}>Impressum</a><a href={href("/hilfe")}>Hilfe</a></nav><small>Privates, kostenloses Kanuslalom-Projekt. Kontakt: <a href="mailto:info@paddlio.de">info@paddlio.de</a> · Support: <a href="mailto:support@paddlio.de">support@paddlio.de</a></small></footer>
   </div>;

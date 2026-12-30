@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type TouchEvent } from "react";
 import { APP_NAME, APP_SLOGAN, APP_VERSION } from "./brand";
 import { useEffect } from "react";
+import ReadingPreferences from "./components/ReadingPreferences";
 import { LoadingState } from "./components/AppSupport";
 import { AdminClubContextPanel } from "./components/AdminClubContextPanel";
 import { Icon, type IconName } from "./components/Icon";
@@ -1937,7 +1938,7 @@ function AppContent() {
         </header>
       ) : null}
 
-      <main className="page-content" id="main"><Suspense fallback={<LoadingState />}>{renderPage()}</Suspense></main>
+      <main className="page-content" id="main"><ReadingPreferences /><Suspense fallback={<LoadingState />}>{renderPage()}</Suspense></main>
 
       <BottomNavigation activePage={activeNavPage} visible={bottomNavVisible} items={navigationItems} onNavigate={openMainNavPage} />
     </div>

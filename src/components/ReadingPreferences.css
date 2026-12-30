@@ -1,0 +1,223 @@
+
+/* Optional user-controlled reading preferences. The regular site is unchanged.
+   Relative font scaling respects the browser's own font settings and zoom. */
+:root[data-paddlio-reading-size="large"] { font-size: 112.5%; }
+:root[data-paddlio-reading-size="extra"] { font-size: 125%; }
+
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) {
+  --po-font-body: 1rem;
+  --po-font-secondary: .94rem;
+  --po-font-caption: .85rem;
+  --po-font-button: 1rem;
+  --po-font-label: .9rem;
+  --po-font-card-title: 1.05rem;
+  --po-font-page-title: 1.65rem;
+  --po-font-section-title: 1.18rem;
+  --density-body: 1rem;
+  --density-caption: .85rem;
+  --density-title-md: 1.3rem;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) body {
+  font-size: 1rem;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) :is(.app-shell, .auth-shell) :is(
+  .request-detail-grid, .athlete-table-header, .athlete-row > span, .training-group-card p,
+  .profile-insight-grid strong, .profile-insight-grid span, .feedback-list, .calendar-month-grid span,
+  .auth-form label, .auth-message, .form-error, .eyebrow, .page-title-lockup span,
+  .danger-button, .tag-row small, .app-card-head p, .season-goal-values, .status-pill,
+  .choice-group, .more-menu-card small, .more-mobile-section h2, .swipe-hint, .segment-button,
+  .spark-column small, .plan-day-heading span, .choice-group > span, .boat-class-option,
+  .sticky-save span, .nav-item span:last-child, .daily-motivation span, .goal-mini-card span,
+  .goal-mini-card b, .quick-actions button, .season-month-stats small, .journal-form label,
+  .smart-coach-note, .smart-coach-action span, .chat-bubble small, .cloud-status, .cloud-status small,
+  .desktop-user-card small, .suggestion-chip-row.compact button, .template-mini-label,
+  .selected-exercise-card span, .home-welcome-line, .hero-slogan, .home-v5-training p,
+  .home-v5-training span, .muted, .card-note
+) { font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* Use minimums for frequently operated form controls, not CSS zoom or transforms. */
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) :is(.app-shell, .auth-shell) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea) {
+  font-size: 1rem;
+  min-height: 2.45rem;
+  min-width: 0;
+  max-width: 100%;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) :is(.app-shell, .auth-shell) :is(.po-button, .save-button, .ghost-button, .segment-button) {
+  min-height: 2.45rem;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .auth-card { width: min(100%, 35rem); }
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site :is(.public-eyebrow, .public-role-grid span, .public-brand small, .kadertest-task small, .kadertest-controls small, .public-footer small) {
+  font-size: .9rem;
+  line-height: 1.4;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site :is(.public-app-link, .public-button) {
+  min-height: 2.5rem;
+  height: auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site :is(.public-hero-copy, .public-role-grid article, .public-legal, .public-feature-bands article) { overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .app-shell-phone {
+    padding-bottom: max(8rem, calc(108px + env(safe-area-inset-bottom)));
+  }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .app-shell-phone .bottom-nav button {
+    min-height: 3.2rem;
+    height: auto;
+    font-size: .72rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .app-shell-phone .nav-item span:last-child {
+    font-size: .72rem;
+    line-height: 1.2;
+  }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .app-shell-phone .page-title-lockup { min-width: 0; }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .app-shell-phone .page-title-lockup h1 { white-space: normal; overflow-wrap: anywhere; }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site .public-hero h1 {
+    font-size: clamp(2.4rem, 11vw, 4rem);
+  }
+  :root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site .public-lane-grid {
+    overflow-x: auto;
+    grid-template-columns: repeat(7, minmax(3.4rem, 1fr));
+  }
+}
+
+/* Enhance contrast without replacing category, error, success or warning colors.
+   Preserve light/dark theme choices; the fixed public pages use a dark palette. */
+:root[data-paddlio-reading-contrast="high"] {
+  --text: #fff;
+  --muted: #f0f3f8;
+  --border: #95a7bb;
+}
+:root[data-paddlio-reading-contrast="high"] .app-shell:not([data-po-theme="light"]) {
+  --po-color-text-primary: #fff;
+  --po-color-text-secondary: #fff;
+  --po-color-text-muted: #e8edf4;
+  --po-color-border: #8ca0b8;
+  --po-color-border-strong: #c6d6e8;
+  --po-color-focus: #ffe66d;
+  --po-text: #fff;
+  --po-text-strong: #fff;
+  --po-text-muted: #e8edf4;
+  --po-border: #8ca0b8;
+}
+:root[data-paddlio-reading-contrast="high"] .app-shell[data-po-theme="light"] {
+  --text: #101622;
+  --muted: #25334b;
+  --border: #53647b;
+  --po-color-text-primary: #08111f;
+  --po-color-text-secondary: #182538;
+  --po-color-text-muted: #25334b;
+  --po-color-border: #53647b;
+  --po-color-border-strong: #35485f;
+  --po-color-focus: #193eb4;
+  --po-text: #101622;
+  --po-text-strong: #08111f;
+  --po-text-muted: #25334b;
+  --po-border: #53647b;
+}
+:root[data-paddlio-reading-contrast="high"] .public-site :is(
+  .public-brand small, .public-header nav a, .public-footer nav a, .public-hero-copy > p:last-of-type,
+  .public-page-hero > p, .public-device-band p, .public-role-grid p, .public-feature-bands article p,
+  .public-install-grid ol, .public-help-list p, .public-legal p, .public-footer, .public-product-head span,
+  .public-product-panel article span, .kadertest-hero > p:last-child, .kadertest-controls small,
+  .kadertest-progress span, .kadertest-section header p, .kadertest-task small, .kadertest-disclaimer
+) { color: #f3f8ff; }
+:root[data-paddlio-reading-contrast="high"] .public-site :is(.public-help-list details, .public-install-grid article, .kadertest-section, .kadertest-controls, .kadertest-task, .public-check-list li) {
+  border-color: #9cb1c4;
+}
+:root[data-paddlio-reading-contrast="high"] :is(.app-shell, .auth-shell, .public-site) :focus-visible {
+  outline: 3px solid var(--po-color-focus, #ffe66d);
+  outline-offset: 3px;
+}
+
+.reading-preferences {
+  box-sizing: border-box;
+  min-width: 0;
+  width: min(100%, 26rem);
+  max-width: 100%;
+  color: var(--po-color-text-primary, var(--text, #f8fafc));
+}
+.reading-preferences-toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--po-color-border-strong, #617b8b);
+  border-radius: .65rem;
+  background: var(--po-color-surface-elevated, #152636);
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 750;
+  cursor: pointer;
+  list-style: none;
+}
+.reading-preferences-toggle::-webkit-details-marker { display: none; }
+.reading-preferences-toggle::after { content: "+"; margin-inline-start: auto; font-size: 1.15rem; }
+.reading-preferences[open] .reading-preferences-toggle::after { content: "−"; }
+.reading-preferences-icon { font-size: 1.15em; font-weight: 850; }
+.reading-preferences-current { font-size: .85em; font-weight: 500; color: var(--po-color-text-secondary, #d6e4ef); }
+.reading-preferences-panel {
+  box-sizing: border-box;
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+  margin-top: .5rem;
+  padding: .7rem;
+  border: 1px solid var(--po-color-border-strong, #617b8b);
+  border-radius: .65rem;
+  background: var(--po-color-surface-elevated, #152636);
+}
+.reading-preferences-field {
+  display: grid;
+  gap: .3rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.reading-preferences-field select {
+  box-sizing: border-box;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  padding: .4rem;
+  border: 1px solid var(--po-color-border-strong, #617b8b);
+  border-radius: .4rem;
+  background: var(--po-color-surface, #07151e);
+  color: inherit;
+  font: inherit;
+}
+.reading-preferences-check {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.reading-preferences-check input { flex: 0 0 auto; width: 1.3rem; height: 1.3rem; margin: 0; accent-color: #1592b6; }
+.reading-preferences-hint { margin: 0; font-size: .9rem; line-height: 1.5; color: var(--po-color-text-secondary, #e0eef4); overflow-wrap: anywhere; }
+.reading-preferences :focus-visible { outline: 3px solid var(--po-color-focus, #ffe66d); outline-offset: 3px; }
+
+/* If placed directly in the public header, don't introduce a fourth grid
+   column or obscure navigation; the control occupies its own header row. */
+.public-header > .reading-preferences { grid-column: 1 / -1; }
+
+
+.public-reading-bar {width:min(calc(100% - 2rem), 76rem); margin:.6rem auto;}
+.page-content > .reading-preferences {margin-bottom:.65rem;}
+
+/* German compound headings need a legal wrap point on narrow enlarged screens. */
+:root:is([data-paddlio-reading-size="large"], [data-paddlio-reading-size="extra"]) .public-site :is(h1, h2, h3) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+

@@ -9,6 +9,7 @@ const exportSpecs: ExportSpec[] = [
   { table: "profiles", filters: ["id"] },
   { table: "club_requests", filters: ["requested_by"] },
   { table: "club_join_requests_500", filters: ["user_id"], select: "id,user_id,club_id,status,created_at,reviewed_at" },
+  { table: "club_change_requests_501", filters: ["user_id"], select: "id,user_id,source_club_id,target_club_id,keep_old_membership,status,created_at,reviewed_at" },
   { table: "trainer_requests", filters: ["user_id", "reviewed_by"] },
   { table: "club_memberships", filters: ["user_id"] },
   { table: "group_memberships", filters: ["user_id"] },

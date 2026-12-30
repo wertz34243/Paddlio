@@ -1,4 +1,6 @@
 import { StrictMode } from "react";
+import { initializeReadingPreferences } from "./lib/readingPreferences";
+initializeReadingPreferences();
 import { createRoot } from "react-dom/client";
 import { isPublicWebsiteRequest } from "./public/publicSiteRouting";
 
