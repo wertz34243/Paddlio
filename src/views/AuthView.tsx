@@ -162,7 +162,7 @@ export function AuthView({ onLogin, onRegister, onResetPassword, onResendConfirm
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <ReadingPreferences />
+        <ReadingPreferences variant="menu" />
         <div className="auth-brand">
           <img className="auth-brand-logo" src="/brand/paddlio-brand-primary.webp" alt="Paddlio" />
           <p className="brand-slogan">{APP_SLOGAN}</p>

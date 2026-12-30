@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import ReadingPreferences from "../components/ReadingPreferences";
 import { getInitials } from "../domain/profile";
 import type { AppLanguage, MeasurementUnit, User, UserProfile } from "../domain/types";
 import type { ProfileSyncDiagnostics } from "../auth/AuthProvider";
@@ -195,6 +196,8 @@ export function SettingsView({ user, syncStatus, onSave, onLogout }: SettingsVie
         {settingsError ? <span className="error-text" role="alert">{settingsError}</span> : null}
         {savedMessage ? <span>{savedMessage}</span> : null}
       </div>
+
+      <ReadingPreferences />
 
       <section className="section-block" aria-labelledby="privacy-heading">
         <div className="section-heading">

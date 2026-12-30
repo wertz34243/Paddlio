@@ -221,3 +221,9 @@
   hyphens: auto;
 }
 
+
+.reading-preferences-settings {width:100%;margin:0;}
+.reading-preferences-settings h3 {margin:.3rem 0;font-size:1.05rem;}
+.reading-preferences-menu {width:fit-content;max-width:100%;}
+.reading-preferences-menu[open] {width:min(100%,26rem);}
+.reading-preferences-menu > .reading-preferences-toggle {min-height:44px;font-size:.9rem;font-weight:650;}

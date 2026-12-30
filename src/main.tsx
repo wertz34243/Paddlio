@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
-import { initializeReadingPreferences } from "./lib/readingPreferences";
+import { initializeReadingPreferences, READING_PREFERENCES_KEY } from "./lib/readingPreferences";
 initializeReadingPreferences();
+window.addEventListener("storage", event => { if (event.key === READING_PREFERENCES_KEY || event.key === null) initializeReadingPreferences(); });
 import { createRoot } from "react-dom/client";
 import { isPublicWebsiteRequest } from "./public/publicSiteRouting";
 
