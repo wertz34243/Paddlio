@@ -9,6 +9,11 @@ describe("device capabilities", () => {
     expect(getDeviceClassFromWidth(1200)).toBe("desktop");
   });
 
+  it("keeps iPhone and Android phones compact in landscape", () => {
+    expect(getResponsiveCapabilities({ width: 844, userAgent: "iPhone", pointer: "coarse" }).deviceClass).toBe("phone");
+    expect(getResponsiveCapabilities({ width: 915, userAgent: "Android Mobile", pointer: "coarse" }).deviceClass).toBe("phone");
+  });
+
   it("detects iPadOS separately from macOS when touch is available", () => {
     const capabilities = getResponsiveCapabilities({
       width: 1024,
@@ -31,7 +36,10 @@ describe("device capabilities", () => {
   });
 
   it("keeps daily athlete features available on phone", () => {
-    expect(getFeatureMode("trainingSessions", "athlete", "phone")).toBe("full");
+    expect(getFeatureMode("trainingSessions", "athlete", "phone")).toBe("hidden");
+    expect(getFeatureMode("trainingSessions", "athlete", "tablet")).toBe("full");
+    expect(getFeatureMode("trainingSessions", "athlete", "desktop")).toBe("full");
+    expect(getFeatureMode("trainingCalendar", "athlete", "phone")).toBe("simplified");
     expect(getFeatureMode("trainingJournal", "athlete", "phone")).toBe("full");
     expect(getFeatureMode("team", "athlete", "phone")).toBe("full");
     expect(getFeatureMode("integrations", "athlete", "phone")).toBe("limited");

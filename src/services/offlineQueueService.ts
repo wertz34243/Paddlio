@@ -30,6 +30,8 @@ export type OfflineQueueItem = {
 
 export type OfflineQueueStats = { pending: number; failed: number; total: number };
 export type OfflineQueueDiagnostic = {
+  status: OfflineQueueStatus;
+  priority: SyncPriority;
   table: string;
   operation: OfflineQueueOperation;
   entityId: string;
@@ -190,9 +192,9 @@ const getErrorCode = (error: unknown): string => {
   return String(value.code ?? value.status ?? "");
 };
 
-export const getOfflineQueueDiagnostics = (): OfflineQueueDiagnostic[] =>
+export const getOfflineQueueDiagnostics = (includePending = false): OfflineQueueDiagnostic[] =>
   readOfflineQueue()
-    .filter((item) => item.status === "failed")
+    .filter((item) => includePending || item.status === "failed")
     .map((item) => {
       const config = getSyncEntityConfig(item.table);
       const rawId = String(item.payload[config.primaryKey] ?? item.payload.id ?? "unbekannt");
@@ -200,6 +202,8 @@ export const getOfflineQueueDiagnostics = (): OfflineQueueDiagnostic[] =>
         ? diagnoseTrainingFeedbackPayload(item.payload, item.userId)
         : null;
       return {
+        status: item.status,
+        priority: config.priority,
         table: item.table,
         operation: item.operation,
         entityId: rawId === "unbekannt" ? rawId : `${rawId.slice(0, 8)}...`,

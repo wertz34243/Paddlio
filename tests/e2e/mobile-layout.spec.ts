@@ -77,7 +77,14 @@ test.describe("mobile layout guards", () => {
     await expectNoHorizontalOverflow(page);
 
     await openBottomNav(page, /Training-Bereich/);
-    await expect(page.getByRole("tab", { name: /Individuell|Vorlagen|Journal/ }).first()).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Vorlagen", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Journal", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Individuell", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Kalender", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Kalender/ }).first()).toBeVisible();
+    await page.getByRole("tab", { name: "Journal", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Individuelles Training", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Vorlagen", exact: true }).click();
     await expectNoHorizontalOverflow(page);
 
     await openBottomNav(page, /Team-Bereich/);

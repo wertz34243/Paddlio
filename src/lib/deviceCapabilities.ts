@@ -56,7 +56,7 @@ export const featureCapabilities: Record<FeatureId, FeatureCapability> = {
   trainingOverview: { roles: allRoles, phone: "full", tablet: "full", desktop: "full" },
   trainingCalendar: { roles: allRoles, phone: "simplified", tablet: "full", desktop: "full" },
   trainingPlan: { roles: allRoles, phone: "simplified", tablet: "full", desktop: "full" },
-  trainingSessions: { roles: allRoles, phone: "full", tablet: "full", desktop: "full" },
+  trainingSessions: { roles: allRoles, phone: "hidden", tablet: "full", desktop: "full" },
   trainingJournal: { roles: allRoles, phone: "full", tablet: "full", desktop: "full" },
   analysis: { roles: allRoles, phone: "simplified", tablet: "full", desktop: "full" },
   team: { roles: allRoles, phone: "full", tablet: "full", desktop: "full" },
@@ -136,7 +136,8 @@ export function getResponsiveCapabilities(input: {
   const isMacOS = /Mac/.test(platform) && !isIPadOS;
   const isTouch = input.pointer === "coarse";
   const hasHover = Boolean(input.hover);
-  const deviceClass = getDeviceClassFromWidth(input.width);
+  const isAndroidPhone = /Android/.test(userAgent) && /Mobile/.test(userAgent);
+  const deviceClass = isIOS || isAndroidPhone ? "phone" : getDeviceClassFromWidth(input.width);
 
   return {
     deviceClass,

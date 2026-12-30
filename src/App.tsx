@@ -286,6 +286,7 @@ function AppContent() {
     updatePassword,
     cancelPasswordRecovery,
     resendConfirmation,
+    retryPendingSync,
   } = useAuth();
   const [activePage, setActivePage] = useState<PageId>("dashboard");
   const [trainingSegment, setTrainingSegment] = useState<TrainingSegment>("overview");
@@ -305,6 +306,10 @@ function AppContent() {
   const { topChromeVisible, bottomNavVisible } = useAppChromeVisibility({ threshold: 8, topOffset: 8, idleMs: 1300 });
   const responsiveCapabilities = useResponsiveCapabilities();
   const currentDeviceClass = responsiveCapabilities.deviceClass;
+  const compactPhoneTraining = currentDeviceClass === "phone";
+  const displayedTrainingSegment = compactPhoneTraining && (trainingSegment === "overview" || trainingSegment === "sessions")
+    ? "plan"
+    : trainingSegment;
   const [newTrainingSignal, setNewTrainingSignal] = useState(0);
   const [newCompetitionSignal, setNewCompetitionSignal] = useState(0);
 
@@ -383,7 +388,8 @@ function AppContent() {
     return responsiveCapabilities.deviceClass !== "phone" || compactPhoneMoreSegments.has(segment.id);
   });
   const visibleTrainingSegments = trainingSegments.filter((segment) =>
-    isFeatureAvailable(trainingFeatureBySegment[segment.id], activeUser.role, responsiveCapabilities.deviceClass),
+    (!compactPhoneTraining || segment.id !== "overview") &&
+    isFeatureAvailable(trainingFeatureBySegment[segment.id], activeUser.role, currentDeviceClass),
   );
   const unreadNotificationCount = data.notifications.filter((notification) => !notification.read).length;
   const updateData = (updater: (current: PaddleMotionData) => PaddleMotionData) => {
@@ -421,6 +427,10 @@ function AppContent() {
 
   const handleDashboardQuickAction = (action: DashboardQuickAction) => {
     if (action === "individualTraining") {
+      if (compactPhoneTraining) {
+        setActivePage("plan");
+        return;
+      }
       setTrainingSegment("sessions");
       setActivePage("training");
       setNewTrainingSignal((value) => value + 1);
@@ -1116,12 +1126,13 @@ function AppContent() {
             sessions={activeData.training}
             plan={activePlanEntries}
             journal={activeData.journal}
-            onOpenOverview={() => setTrainingSegment("overview")}
+            onOpenOverview={() => compactPhoneTraining ? setActivePage("plan") : setTrainingSegment("overview")}
             onOpenPlan={() => setTrainingSegment("plan")}
-            onOpenSessions={() => {
+            onOpenSessions={compactPhoneTraining ? undefined : () => {
               setTrainingSegment("sessions");
               setNewTrainingSignal((value) => value + 1);
             }}
+            compactPhone={compactPhoneTraining}
           />
         );
       case "overview":
@@ -1247,7 +1258,7 @@ function AppContent() {
 
   const moveTrainingSegment = (direction: 1 | -1) => {
     const order = visibleTrainingSegments.map((segment) => segment.id);
-    const currentIndex = order.indexOf(trainingSegment);
+    const currentIndex = order.indexOf(displayedTrainingSegment);
     const nextIndex = Math.min(order.length - 1, Math.max(0, currentIndex + direction));
     if (nextIndex !== currentIndex) {
       setTrainingSegment(order[nextIndex]);
@@ -1272,7 +1283,7 @@ function AppContent() {
     moveTrainingSegment(dx < 0 ? 1 : -1);
   };
 
-  const renderTrainingArea = (segment: TrainingSegment = trainingSegment) => {
+  const renderTrainingArea = (segment: TrainingSegment = displayedTrainingSegment) => {
     const featureMode = getCurrentFeatureMode(trainingFeatureBySegment[segment]);
     const isTabletBuilderMode = currentDeviceClass === "tablet" && segment === "sessions";
 
@@ -1586,6 +1597,7 @@ function AppContent() {
               showDiagnostics: canViewDevelopmentDiagnostics(activeUser.role, isDevelopmentDeployment),
               buildCommit: __BUILD_COMMIT__,
               profileSyncDiagnostics,
+              onRetrySync: retryPendingSync,
             }}
             onSave={updateProfileSettings}
             onLogout={handleLogout}
@@ -1849,6 +1861,7 @@ function AppContent() {
             }}
             onUpdateRecommendation={updateSmartCoachRecommendation}
             onQuickAction={handleDashboardQuickAction}
+            compactPhone={compactPhoneTraining}
           />
         );
       case "training":
@@ -1880,9 +1893,9 @@ function AppContent() {
   const showCompactAppHeader = !isHome || currentDeviceClass === "phone";
   const phoneContextTitle = (() => {
     if (activePage === "training") {
-      if (trainingSegment === "plan") return "Vorlagen";
-      if (trainingSegment === "journal") return "Journal";
-      if (trainingSegment === "sessions") return "Individuelles Training";
+      if (displayedTrainingSegment === "plan") return "Vorlagen";
+      if (displayedTrainingSegment === "journal") return "Journal";
+      if (displayedTrainingSegment === "sessions") return "Individuelles Training";
       return "Training";
     }
 

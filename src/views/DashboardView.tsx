@@ -25,6 +25,7 @@ type DashboardViewProps = {
     updates: Partial<Pick<SmartCoachRecommendation, "status" | "note">>,
   ) => void;
   onQuickAction: (action: DashboardQuickAction) => void;
+  compactPhone?: boolean;
 };
 
 export type DashboardQuickAction = "individualTraining" | "templatePlanning" | "competition" | "journal" | "material";
@@ -116,6 +117,7 @@ export function DashboardView({
   onNavigate,
   onOpenMoreSegment,
   onQuickAction,
+  compactPhone = false,
 }: DashboardViewProps) {
   const [introDismissed, setIntroDismissed] = useState(readIntroDismissed);
   const [introOpen, setIntroOpen] = useState(false);
@@ -284,7 +286,7 @@ export function DashboardView({
               </div>
             </div>
             <div className="po-quick-action-grid">
-              <PaddlioOneButton variant="secondary" icon="training" onClick={() => onQuickAction("individualTraining")}>Individuelles Training</PaddlioOneButton>
+              {!compactPhone ? <PaddlioOneButton variant="secondary" icon="training" onClick={() => onQuickAction("individualTraining")}>Individuelles Training</PaddlioOneButton> : null}
               <PaddlioOneButton variant="secondary" icon="calendar" onClick={() => onQuickAction("templatePlanning")}>Aus Vorlage planen</PaddlioOneButton>
               <PaddlioOneButton variant="secondary" icon="message" onClick={() => onQuickAction("journal")}>Journal</PaddlioOneButton>
               <PaddlioOneButton variant="secondary" icon="boat" onClick={() => onQuickAction("material")}>Material</PaddlioOneButton>

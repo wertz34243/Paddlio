@@ -126,6 +126,7 @@ type AuthContextValue = {
   cancelPasswordRecovery: () => Promise<void>;
   resendConfirmation: (email: string, captchaToken?: string) => Promise<CloudAuthResult>;
   refreshCloudData: () => Promise<void>;
+  retryPendingSync: () => Promise<void>;
 };
 
 export type ProfileSyncDiagnostics = {
@@ -1503,6 +1504,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { ok: true, message: "Bestätigungsmail wurde erneut angefordert. Bitte prüfe auch Spam und Werbung." };
   };
 
+  const retryPendingSync = async () => {
+    const userId = currentUser?.id;
+    const generation = userId ? getLocalFirstCacheGeneration(userId) : null;
+    if (!userId || !generation || signingOutRef.current) return;
+    if (!navigator.onLine) { setCloudStatus("offline"); return; }
+    setCloudStatus("syncing");
+    setCloudMessage("Wartende Änderungen werden synchronisiert.");
+    const synced = await backgroundSyncEngine.run("manual", ["A", "B", "C", "D"]);
+    if (signingOutRef.current || authUserIdRef.current !== userId || getLocalFirstCacheGeneration(userId) !== generation) return;
+    const stats = getSyncQueueStats();
+    setPendingSyncCount(stats.pending);
+    setFailedSyncCount(stats.failed);
+    setCloudStatus(!navigator.onLine ? "offline" : stats.failed > 0 ? "limited" : stats.pending > 0 ? "pending" : "connected");
+    setCloudMessage(stats.failed > 0 ? getQueueFailureMessage() : stats.pending > 0 ? String(stats.pending) + " Änderungen warten weiterhin auf Synchronisation." : "Alle wartenden Änderungen sind synchronisiert.");
+    if(synced > 0) setLastSyncAt(new Date().toISOString());
+  };
+
   const value = useMemo<AuthContextValue>(() => ({
     session,
     currentUser,
@@ -1529,6 +1547,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     cancelPasswordRecovery,
     resendConfirmation,
     refreshCloudData,
+    retryPendingSync,
   }), [session, currentUser, profile, club, data, loading, cloudStatus, syncCount, pendingSyncCount, failedSyncCount, lastSyncAt, cloudMessage, profileSyncDiagnostics, passwordRecovery]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

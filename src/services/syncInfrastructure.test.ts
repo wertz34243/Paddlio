@@ -8,6 +8,7 @@ import { cloudValueOrCached, markCloudReadFailed, selectRefreshBootstrapData, sh
 import { classifySyncWriteError } from "./syncErrorPolicy";
 import { classifyOptionalSyncError } from "./syncStatus";
 import { runCloudWrite } from "./cloudWriteService";
+import { backgroundSyncEngine } from "./backgroundSyncService";
 
 vi.mock("./localFirstCacheService", () => ({getLocalFirstCacheGeneration: vi.fn(() => "test-generation")}));
 vi.mock("../lib/supabase", () => ({ getSupabaseClient: vi.fn() }));
@@ -159,6 +160,20 @@ describe("offline queue", () => {
     await expect(flushOfflineQueue()).resolves.toBe(1);
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ status: "done" }));
     expect(upsert).not.toHaveBeenCalled();
+    expect(getOfflineQueueStats()).toEqual({ pending: 0, failed: 0, total: 0 });
+  });
+
+  it("reports pending queue metadata and manually retries priority C without discarding it", async () => {
+    const upsert = vi.fn(async () => ({ error: null }));
+    vi.mocked(getSupabaseClient).mockReturnValue({ from: vi.fn(() => ({ upsert })) } as never);
+    enqueueOfflineChange({ table: "materials", operation: "upsert", payload: { id: PLAN_ID, name: "test" } });
+    expect(getOfflineQueueDiagnostics()).toEqual([]);
+    expect(getOfflineQueueDiagnostics(true)[0]).toMatchObject({ table: "materials", status: "pending", priority: "C" });
+    expect(discardOfflineQueueItem(readOfflineQueue()[0].id)).toBe(false);
+    await expect(backgroundSyncEngine.run("foreground", ["A", "B"])).resolves.toBe(0);
+    expect(getOfflineQueueStats()).toEqual({ pending: 1, failed: 0, total: 1 });
+    await expect(backgroundSyncEngine.run("manual", ["A", "B", "C", "D"])).resolves.toBe(1);
+    expect(upsert).toHaveBeenCalledTimes(1);
     expect(getOfflineQueueStats()).toEqual({ pending: 0, failed: 0, total: 0 });
   });
 

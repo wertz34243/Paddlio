@@ -14,7 +14,8 @@ type TrainingJournalViewProps = {
   plan: PlanEntry[];
   onOpenOverview: () => void;
   onOpenPlan: () => void;
-  onOpenSessions: () => void;
+  onOpenSessions?: () => void;
+  compactPhone?: boolean;
 };
 
 const formatDate = (date: string): string =>
@@ -37,6 +38,7 @@ export function TrainingJournalView({
   onOpenOverview,
   onOpenPlan,
   onOpenSessions,
+  compactPhone = false,
 }: TrainingJournalViewProps) {
   const sessionsById = new Map(sessions.map((session) => [session.id, session]));
   const planById = new Map(plan.map((entry) => [entry.id, entry]));
@@ -53,9 +55,9 @@ export function TrainingJournalView({
         description="Ist-Daten, Feedback und Belastung kompakt dokumentieren."
         action={
           <div className="po-action-row po-journal-primary-actions">
-            <PaddlioOneButton variant="primary" icon="training" onClick={onOpenSessions}>Individuelles Training</PaddlioOneButton>
+            {onOpenSessions ? <PaddlioOneButton variant="primary" icon="training" onClick={onOpenSessions}>Individuelles Training</PaddlioOneButton> : null}
             <PaddlioOneButton variant="secondary" icon="calendar" onClick={onOpenPlan}>Vorlagen</PaddlioOneButton>
-            <PaddlioOneButton variant="secondary" icon="message" onClick={onOpenOverview}>Training</PaddlioOneButton>
+            <PaddlioOneButton variant="secondary" icon="message" onClick={onOpenOverview}>{compactPhone ? "Kalender" : "Training"}</PaddlioOneButton>
           </div>
         }
       />
@@ -109,7 +111,7 @@ export function TrainingJournalView({
           <div className="po-empty-training-day">
             <h2>Keine Journal-Einträge</h2>
             <p>Dauer, Belastung, Gefühl und Notizen nach dem Training festhalten.</p>
-            <PaddlioOneButton variant="primary" icon="training" onClick={onOpenSessions}>Individuelles Training</PaddlioOneButton>
+            {onOpenSessions ? <PaddlioOneButton variant="primary" icon="training" onClick={onOpenSessions}>Individuelles Training</PaddlioOneButton> : null}
           </div>
         )}
       </PaddlioOneCard>

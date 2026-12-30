@@ -19,6 +19,7 @@ type SettingsViewProps = {
     showDiagnostics: boolean;
     buildCommit: string;
     profileSyncDiagnostics: ProfileSyncDiagnostics;
+    onRetrySync?: () => Promise<void>;
   };
   onSave: (settings: Pick<UserProfile, "profileImageDataUrl" | "darkMode" | "measurementUnit" | "language">) => Promise<CloudWriteResult>;
   onLogout: (accountDeleted?: boolean) => Promise<void>;
@@ -288,7 +289,14 @@ function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsVie
     catch { setConflictMessage("Der Serverstand hat sich geändert oder ist nicht erreichbar. Dein Entwurf bleibt erhalten. Bitte erneut vergleichen."); }
     setDiagnosticRevision(value => value + 1);
   };
-  const diagnostics = syncStatus.showDiagnostics ? getOfflineQueueDiagnostics() : [];
+  const diagnostics = syncStatus.showDiagnostics ? getOfflineQueueDiagnostics(true) : [];
+  const [retrying, setRetrying] = useState(false);
+  const retrySync = async () => {
+    if (!syncStatus.onRetrySync || retrying) return;
+    setRetrying(true);
+    try { await syncStatus.onRetrySync(); }
+    finally { setRetrying(false); setDiagnosticRevision(value => value + 1); }
+  };
   void diagnosticRevision;
   const formatMatch = (value: boolean | null | undefined) => value === true ? "true" : value === false ? "false" : "null";
   const discardLegacyItem = (queueItemId: string) => {
@@ -332,6 +340,9 @@ function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsVie
         <span>{syncStatus.failedSyncCount} fehlgeschlagen</span>
         {syncLabel ? <span>Letzter Sync {syncLabel}</span> : null}
       </div>
+      {syncStatus.onRetrySync && (syncStatus.pendingSyncCount > 0 || syncStatus.failedSyncCount > 0) ? (
+        <button className="secondary-button" type="button" disabled={retrying || syncStatus.status === "syncing" || syncStatus.status === "offline"} onClick={() => void retrySync()}>Jetzt synchronisieren</button>
+      ) : null}
       {syncStatus.showDiagnostics ? <p className="card-note">DEV Build: {syncStatus.buildCommit}</p> : null}
       {syncStatus.message && syncStatus.status !== "connected" ? (
         <p className="settings-sync-detail">{syncStatus.message}</p>
@@ -358,7 +369,7 @@ function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsVie
           <ul>
             {diagnostics.map((item, index) => (
               <li key={`${item.table}-${item.entityId}-${index}`}>
-                <code>{item.table}</code> · {item.operation} · {item.entityId} · {item.errorCode} · {item.errorKind}
+                <code>{item.table}</code> · {item.operation} · {item.status === "pending" ? "ausstehend" : "fehlgeschlagen"} · Priorität {item.priority} · {item.entityId} · {item.errorCode} · {item.errorKind}
                 <br />Scope {item.userScope} · {new Date(item.createdAt).toLocaleString("de-DE")}
                 {item.table === "training_feedback" ? (
                   <>
@@ -366,7 +377,7 @@ function SettingsSyncPanel({ syncStatus }: { syncStatus: NonNullable<SettingsVie
                     <br />Autor aktuell: {formatMatch(item.authorMatchesCurrentUser)} · Coach aktuell: {formatMatch(item.coachMatchesCurrentUser)}
                     <br />Trainingszugriff: {String(item.hasTrainingAccess ?? "unknown")} · Legacy: {String(item.legacyPayload ?? false)}
                     <br />Entscheidung: <code>{item.repairDecision}</code>
-                    {item.repairDecision === "cannot_reconstruct" || item.repairDecision === "invalid_foreign_identity" ? (
+                    {item.status === "failed" && (item.repairDecision === "cannot_reconstruct" || item.repairDecision === "invalid_foreign_identity") ? (
                       <button className="danger-button" type="button" onClick={() => discardLegacyItem(item.queueItemId)}>
                         Lokalen Legacy-Eintrag verwerfen
                       </button>
