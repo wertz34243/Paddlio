@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { ClubJoinPanel } from "../components/ClubJoinPanel";
+import { AdminClubContextPanel } from "../components/AdminClubContextPanel";
 import { createTrainerRequest, loadTrainerRequests } from "../data/storage";
 import { getAge, getDisplayName, getInitials, getSportProfileSummary } from "../domain/profile";
 import { validateProfileImage } from "../domain/profileImage";
@@ -197,6 +198,7 @@ export function ProfileView({ user, onSave }: ProfileViewProps) {
 
   return (
     <form className="profile-form stack" onSubmit={handleSubmit}>
+      <AdminClubContextPanel />
       <ClubJoinPanel />
       <section className="profile-hero-card">
         <div className="profile-avatar large">

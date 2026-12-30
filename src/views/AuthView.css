@@ -1,0 +1,31 @@
+/* The registration club select can have a very wide intrinsic size, especially
+   on mobile Safari. Explicit zero-minimum grid tracks keep it inside the card
+   instead of letting it enlarge the shell's implicit column. */
+.auth-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-shell > .auth-card {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.auth-card > .auth-brand,
+.auth-card > .auth-form,
+.auth-card .auth-form label:not(.toggle-row) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-card .auth-form .form-grid,
+.auth-card .auth-form input,
+.auth-card .auth-form select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.auth-card .auth-form select {
+  width: 100%;
+}

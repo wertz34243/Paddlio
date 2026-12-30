@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type TouchEvent } from "react";
 import { APP_NAME, APP_SLOGAN, APP_VERSION } from "./brand";
 import { useEffect } from "react";
 import { LoadingState } from "./components/AppSupport";
+import { AdminClubContextPanel } from "./components/AdminClubContextPanel";
 import { Icon, type IconName } from "./components/Icon";
 import { BottomNavigation, DesktopSideNavigation, mainNavItems } from "./components/navigation/AppNavigation";
 import { SegmentNav, type SegmentItem } from "./components/SegmentNav";
@@ -1562,6 +1563,7 @@ function AppContent() {
                   },
                 ]}
               />
+              {activeUser.role === "admin" ? <AdminClubContextPanel /> : null}
               <section className="section-block device-quick-summary">
                 <p className="eyebrow">Schnellstatus</p>
                 <div className="metric-grid">
@@ -1582,7 +1584,7 @@ function AppContent() {
             </div>
           );
         }
-        return <CoachView data={activeData} user={activeUser} onDataChange={updateData} />;
+        return activeUser.role === "admin" ? <div className="stack"><AdminClubContextPanel /><CoachView data={activeData} user={activeUser} onDataChange={updateData} /></div> : <CoachView data={activeData} user={activeUser} onDataChange={updateData} />;
       case "settings":
         return (
           <SettingsView

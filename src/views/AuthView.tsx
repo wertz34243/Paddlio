@@ -1,3 +1,4 @@
+import "./AuthView.css";
 import { AuthCaptcha } from "../components/AuthCaptcha";
 import { CAPTCHA_MESSAGE, captchaRequired } from "../auth/captcha";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
